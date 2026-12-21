@@ -1,0 +1,1589 @@
+rules_version = '2';
+
+// ===============================================================
+// PakMach — Imported Machinery Business Management ERP
+// Cloud Firestore Security Rules (Prototype)
+// ===============================================================
+//
+// Role-Based Access Control (RBAC) & Privacy Lock Architecture:
+//   Authority is derived from Firebase Auth custom claims
+//   (`request.auth.token.role`) with a strict fallback to the
+//   caller's active `users/{request.auth.uid}` document.
+//   Non-owners can NEVER self-assign or modify their own role.
+//
+// Supported Team Roles (5 strictly enforced roles):
+//   1. `owner`      (Boss / Malik)               — Full read/write across all collections.
+//   2. `importer`   (Purchaser / Importer)       — R/W suppliers, purchaseOrders,
+//                                                  overseasPayments, shipments, documents,
+//                                                  machineCosts; R/W settings/exchangeRates.
+//                                                  DENIED salesDeals, quotations, customers,
+//                                                  machines, expenses, spareParts,
+//                                                  installations, repairTickets.
+//   3. `godown`     (Warehouse / Store Keeper)   — R/W machines (operational fields ONLY;
+//                                                  sellingPricePkr & minSellingPricePkr
+//                                                  strictly immutable on update; no delete)
+//                                                  and spareParts; Read shipments.
+//                                                  DENIED machineCosts, suppliers,
+//                                                  purchaseOrders, overseasPayments,
+//                                                  salesDeals, quotations, customers,
+//                                                  documents, expenses, installations,
+//                                                  repairTickets, settings.
+//   4. `sales`      (Seller)                     — R/W customers, salesDeals, quotations;
+//                                                  Read machines, installations, repairTickets.
+//                                                  STRICT PRIVACY LOCK: DENIED machineCosts,
+//                                                  suppliers, purchaseOrders, overseasPayments,
+//                                                  shipments, documents, expenses, spareParts,
+//                                                  settings.
+//   5. `technician` (Mechanic / Service Eng.)    — R/W installations, repairTickets;
+//                                                  Read machines & update status/warranty
+//                                                  fields ONLY; Read spareParts & adjust
+//                                                  quantity ONLY.
+//                                                  DENIED machineCosts, suppliers,
+//                                                  purchaseOrders, overseasPayments,
+//                                                  shipments, documents, salesDeals,
+//                                                  quotations, customers, expenses, settings.
+//
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// Collection: users
+// Document ID: {userId} (Firebase Auth UID)
+// Privacy: Contains PII (email, phone). Readable ONLY by owner or self.
+// Fields:
+//   - uid: string (required, immutable, matches userId, 1..128)
+//   - displayName: string (required, 1..100)
+//   - email: string (required, valid email, <= 150, immutable for non-owners)
+//   - role: string (required, immutable for non-owners, enum: owner|importer|godown|sales|technician|pending)
+//   - phone: string (optional, <= 40)
+//   - department: string (optional, <= 60)
+//   - city: string (optional, <= 60)
+//   - isActive: bool (optional, immutable for non-owners)
+//   - photoUrl: string (optional, valid URL, <= 500)
+//   - createdAt: timestamp|isoDateString (required, immutable)
+//   - updatedAt: timestamp|isoDateString (optional)
+//   - createdBy: string (optional, immutable, <= 128)
+//   - updatedBy: string (optional, <= 128)
+//
+// Collection: suppliers (Privacy Lock: owner, importer)
+// Document ID: {supplierId}
+// Fields:
+//   - name: string (required, 1..150)
+//   - companyName: string (optional, <= 150)
+//   - country: string (required, 1..80)
+//   - city: string (optional, <= 80)
+//   - contactPerson: string (optional, <= 100)
+//   - email: string (optional, valid email, <= 150)
+//   - phone: string (optional, <= 40)
+//   - wechatId: string (optional, <= 60)
+//   - whatsapp: string (optional, <= 40)
+//   - address: string (optional, <= 300)
+//   - bankDetails: string (optional, <= 500)
+//   - currency: string (optional, enum: USD|CNY|EUR|JPY|GBP|AED|PKR)
+//   - categories: list (optional, <= 20)
+//   - rating: number (optional, 0..5)
+//   - status: string (optional, enum: active|inactive|blacklisted)
+//   - notes: string (optional, <= 2000)
+//   - createdAt: timestamp|isoDateString (required, immutable)
+//   - updatedAt: timestamp|isoDateString (optional)
+//   - createdBy: string (optional, immutable, <= 128)
+//   - updatedBy: string (optional, <= 128)
+//
+// Collection: purchaseOrders (Privacy Lock: owner, importer)
+// Document ID: {poId}
+// Fields:
+//   - poNumber: string (required, 1..60)
+//   - supplierId: string (required, 1..128)
+//   - supplierName: string (optional, <= 150)
+//   - orderDate: timestamp|isoDateString (required)
+//   - expectedDeliveryDate: timestamp|isoDateString (optional)
+//   - currency: string (required, enum: USD|CNY|EUR|JPY|GBP|AED|PKR)
+//   - exchangeRate: number (optional, > 0..100000)
+//   - totalAmount: number (required, 0..10000000000)
+//   - totalAmountPkr: number (optional, 0..100000000000)
+//   - advancePaid: number (optional, 0..10000000000)
+//   - incoterm: string (optional, enum: FOB|CIF|CFR|EXW|DDP|DAP|CNF)
+//   - paymentTerms: string (optional, <= 200)
+//   - items: list (optional, <= 50)
+//   - status: string (required, enum: draft|sent|confirmed|in_production|shipped|partially_received|received|completed|cancelled)
+//   - notes: string (optional, <= 2000)
+//   - createdAt: timestamp|isoDateString (required, immutable)
+//   - updatedAt: timestamp|isoDateString (optional)
+//   - createdBy: string (optional, immutable, <= 128)
+//   - updatedBy: string (optional, <= 128)
+//
+// Collection: overseasPayments (Privacy Lock: owner, importer)
+// Document ID: {paymentId}
+// Fields:
+//   - poId: string (optional, <= 128)
+//   - poNumber: string (optional, <= 60)
+//   - supplierId: string (required, 1..128)
+//   - supplierName: string (optional, <= 150)
+//   - paymentDate: timestamp|isoDateString (required)
+//   - amountForeign: number (required, > 0..10000000000)
+//   - currency: string (required, enum: USD|CNY|EUR|JPY|GBP|AED|PKR)
+//   - exchangeRate: number (required, > 0..100000)
+//   - amountPkr: number (required, 0..100000000000)
+//   - bankChargesPkr: number (optional, 0..100000000)
+//   - method: string (required, enum: TT|LC|CAD|DA|DP|wire|bank_transfer|other)
+//   - bankName: string (optional, <= 120)
+//   - referenceNumber: string (optional, <= 100)
+//   - receiptUrl: string (optional, valid URL, <= 1000)
+//   - status: string (required, enum: pending|initiated|completed|verified|cancelled|failed)
+//   - notes: string (optional, <= 2000)
+//   - createdAt: timestamp|isoDateString (required, immutable)
+//   - updatedAt: timestamp|isoDateString (optional)
+//   - createdBy: string (optional, immutable, <= 128)
+//   - updatedBy: string (optional, <= 128)
+//
+// Collection: shipments (Read: owner, importer, godown; Write: owner, importer)
+// Document ID: {shipmentId}
+// Fields:
+//   - shipmentNumber: string (optional, <= 60)
+//   - blNumber: string (required, 1..80)
+//   - containerNumber: string (optional, <= 60)
+//   - containerSize: string (optional, enum: 20ft|40ft|40ft_HC|LCL|air|breakbulk)
+//   - poIds: list (optional, <= 30)
+//   - poId: string (optional, <= 128)
+//   - supplierId: string (optional, <= 128)
+//   - supplierName: string (optional, <= 150)
+//   - shippingLine: string (optional, <= 120)
+//   - vesselName: string (optional, <= 120)
+//   - portOfLoading: string (optional, <= 100)
+//   - portOfDischarge: string (optional, <= 100)
+//   - etd: timestamp|isoDateString (optional)
+//   - eta: timestamp|isoDateString (optional)
+//   - arrivalDate: timestamp|isoDateString (optional)
+//   - clearanceDate: timestamp|isoDateString (optional)
+//   - clearingAgent: string (optional, <= 120)
+//   - gdNumber: string (optional, <= 80)
+//   - destinationGodown: string (optional, <= 120)
+//   - machineIds: list (optional, <= 100)
+//   - status: string (required, enum: booked|in_transit|at_port|customs_clearance|cleared|in_land_transit|delivered_to_godown|delayed|cancelled)
+//   - notes: string (optional, <= 2000)
+//   - createdAt: timestamp|isoDateString (required, immutable)
+//   - updatedAt: timestamp|isoDateString (optional)
+//   - createdBy: string (optional, immutable, <= 128)
+//   - updatedBy: string (optional, <= 128)
+//
+// Collection: documents (Privacy Lock: owner, importer)
+// Document ID: {docId}
+// Fields:
+//   - title: string (required, 1..200)
+//   - docType: string (required, enum: bill_of_lading|commercial_invoice|packing_list|gd|certificate_of_origin|lc_copy|insurance|inspection_certificate|tt_receipt|customs_receipt|other)
+//   - referenceNumber: string (optional, <= 100)
+//   - poId: string (optional, <= 128)
+//   - shipmentId: string (optional, <= 128)
+//   - supplierId: string (optional, <= 128)
+//   - fileUrl: string (optional, valid URL, <= 1000)
+//   - storagePath: string (optional, safe path no "..", <= 500)
+//   - fileName: string (optional, <= 255)
+//   - mimeType: string (optional, <= 100)
+//   - fileSizeBytes: int (optional, 0..104857600)
+//   - issueDate: timestamp|isoDateString (optional)
+//   - expiryDate: timestamp|isoDateString (optional)
+//   - status: string (optional, enum: pending|received|verified|submitted_to_customs|archived)
+//   - notes: string (optional, <= 2000)
+//   - createdAt: timestamp|isoDateString (required, immutable)
+//   - updatedAt: timestamp|isoDateString (optional)
+//   - createdBy: string (optional, immutable, <= 128)
+//   - updatedBy: string (optional, <= 128)
+//
+// Collection: machineCosts (STRICT PRIVACY LOCK: owner, importer ONLY)
+// Document ID: {costId}
+// Fields:
+//   - machineId: string (required, 1..128)
+//   - poId: string (optional, <= 128)
+//   - shipmentId: string (optional, <= 128)
+//   - supplierId: string (optional, <= 128)
+//   - currency: string (required, enum: USD|CNY|EUR|JPY|GBP|AED|PKR)
+//   - exchangeRate: number (required, > 0..100000)
+//   - purchasePriceForeign: number (required, 0..10000000000)
+//   - purchasePricePkr: number (required, 0..100000000000)
+//   - seaFreightPkr: number (optional, 0..10000000000)
+//   - insurancePkr: number (optional, 0..10000000000)
+//   - customsDutyPkr: number (optional, 0..10000000000)
+//   - salesTaxPkr: number (optional, 0..10000000000)
+//   - incomeTaxPkr: number (optional, 0..10000000000)
+//   - clearingAgentFeePkr: number (optional, 0..10000000000)
+//   - portChargesPkr: number (optional, 0..10000000000)
+//   - demurragePkr: number (optional, 0..10000000000)
+//   - inlandTransportPkr: number (optional, 0..10000000000)
+//   - reconditioningPkr: number (optional, 0..10000000000)
+//   - otherCostsPkr: number (optional, 0..10000000000)
+//   - totalLandedCostPkr: number (required, 0..100000000000)
+//   - notes: string (optional, <= 2000)
+//   - createdAt: timestamp|isoDateString (required, immutable)
+//   - updatedAt: timestamp|isoDateString (optional)
+//   - createdBy: string (optional, immutable, <= 128)
+//   - updatedBy: string (optional, <= 128)
+//
+// Collection: machines (No landed cost data stored here!)
+// Document ID: {machineId}
+// Access:
+//   - owner: full R/W/D
+//   - godown: R/C/U operational fields ONLY (sellingPricePkr & minSellingPricePkr immutable on update; no delete)
+//   - sales: Read-only
+//   - technician: Read; Update status/warranty/service fields ONLY
+//   - importer: DENIED
+// Fields:
+//   - code: string (optional, <= 60)
+//   - name: string (required, 1..200)
+//   - category: string (required, 1..100)
+//   - brand: string (optional, <= 100)
+//   - model: string (required, 1..120)
+//   - serialNumber: string (required, 1..100)
+//   - yearOfManufacture: int (optional, 1950..2100)
+//   - originCountry: string (optional, <= 80)
+//   - condition: string (required, enum: new|used|refurbished|needs_repair|damaged)
+//   - status: string (required, enum: in_transit|in_godown|available|reserved|sold|dispatched|installed|under_maintenance|warranty_claim|retired)
+//   - sellingPricePkr: number (required, 0..100000000000, immutable on update for godown & technician)
+//   - minSellingPricePkr: number (optional, 0..100000000000, immutable on update for godown & technician)
+//   - godownLocation: string (optional, <= 120)
+//   - bayNumber: string (optional, <= 40)
+//   - shipmentId: string (optional, <= 128)
+//   - arrivalDate: timestamp|isoDateString (optional)
+//   - specs: string (optional, <= 3000)
+//   - powerRequirement: string (optional, <= 100)
+//   - weightKg: number (optional, 0..1000000)
+//   - dimensions: string (optional, <= 120)
+//   - photos: list (optional, <= 20)
+//   - inspectionNotes: string (optional, <= 2000)
+//   - warrantyStatus: string (optional, enum: none|active|expired|void|claimed)
+//   - warrantyMonths: int (optional, 0..120)
+//   - warrantyStartDate: timestamp|isoDateString (optional)
+//   - warrantyEndDate: timestamp|isoDateString (optional)
+//   - warrantyNotes: string (optional, <= 1000)
+//   - lastServiceDate: timestamp|isoDateString (optional)
+//   - customerId: string (optional, <= 128)
+//   - salesDealId: string (optional, <= 128)
+//   - notes: string (optional, <= 2000)
+//   - createdAt: timestamp|isoDateString (required, immutable)
+//   - updatedAt: timestamp|isoDateString (optional)
+//   - createdBy: string (optional, immutable, <= 128)
+//   - updatedBy: string (optional, <= 128)
+//
+// Collection: spareParts (owner, godown R/W/D; technician R + quantity adjustment ONLY)
+// Document ID: {partId}
+// Fields:
+//   - partNumber: string (required, 1..80)
+//   - name: string (required, 1..150)
+//   - category: string (optional, <= 80)
+//   - compatibleModels: list (optional, <= 50)
+//   - compatibleMachineCategory: string (optional, <= 100)
+//   - quantity: int (required, 0..1000000)
+//   - minStockLevel: int (optional, 0..1000000)
+//   - unit: string (optional, <= 30)
+//   - unitPricePkr: number (optional, 0..100000000)
+//   - godownLocation: string (optional, <= 120)
+//   - binLocation: string (optional, <= 60)
+//   - supplierNote: string (optional, <= 200)
+//   - notes: string (optional, <= 1000)
+//   - createdAt: timestamp|isoDateString (required, immutable)
+//   - updatedAt: timestamp|isoDateString (optional)
+//   - createdBy: string (optional, immutable, <= 128)
+//   - updatedBy: string (optional, <= 128)
+//
+// Collection: customers (owner, sales ONLY — contains client PII)
+// Document ID: {customerId}
+// Fields:
+//   - name: string (required, 1..150)
+//   - companyName: string (optional, <= 150)
+//   - phone: string (required, 1..40)
+//   - whatsapp: string (optional, <= 40)
+//   - email: string (optional, valid email, <= 150)
+//   - cnic: string (optional, <= 30)
+//   - ntn: string (optional, <= 30)
+//   - strn: string (optional, <= 30)
+//   - city: string (required, 1..80)
+//   - address: string (optional, <= 300)
+//   - industry: string (optional, <= 100)
+//   - creditLimitPkr: number (optional, 0..100000000000)
+//   - outstandingBalancePkr: number (optional, 0..100000000000)
+//   - assignedSalesUid: string (optional, <= 128)
+//   - status: string (optional, enum: lead|active|vip|inactive|blocked)
+//   - notes: string (optional, <= 2000)
+//   - createdAt: timestamp|isoDateString (required, immutable)
+//   - updatedAt: timestamp|isoDateString (optional)
+//   - createdBy: string (optional, immutable, <= 128)
+//   - updatedBy: string (optional, <= 128)
+//
+// Collection: salesDeals (owner, sales ONLY)
+// Document ID: {dealId}
+// Fields:
+//   - dealNumber: string (required, 1..60)
+//   - customerId: string (required, 1..128)
+//   - customerName: string (optional, <= 150)
+//   - machineId: string (required, 1..128)
+//   - machineName: string (optional, <= 200)
+//   - quotationId: string (optional, <= 128)
+//   - dealDate: timestamp|isoDateString (required)
+//   - agreedPricePkr: number (required, > 0..100000000000)
+//   - discountPkr: number (optional, 0..100000000000)
+//   - advancePaidPkr: number (optional, 0..100000000000)
+//   - totalReceivedPkr: number (optional, 0..100000000000)
+//   - remainingBalancePkr: number (optional, 0..100000000000)
+//   - paymentPlan: string (optional, enum: cash|bank_transfer|installments|cheque|lc_local|mixed)
+//   - installments: list (optional, <= 60)
+//   - deliveryDate: timestamp|isoDateString (optional)
+//   - warrantyMonths: int (optional, 0..120)
+//   - salesPersonUid: string (optional, <= 128)
+//   - salesPersonName: string (optional, <= 100)
+//   - status: string (required, enum: negotiation|token_received|confirmed|partially_paid|paid|dispatched|delivered|completed|cancelled)
+//   - notes: string (optional, <= 2000)
+//   - createdAt: timestamp|isoDateString (required, immutable)
+//   - updatedAt: timestamp|isoDateString (optional)
+//   - createdBy: string (optional, immutable, <= 128)
+//   - updatedBy: string (optional, <= 128)
+//
+// Collection: quotations (owner, sales ONLY)
+// Document ID: {quotationId}
+// Fields:
+//   - quotationNumber: string (required, 1..60)
+//   - customerId: string (required, 1..128)
+//   - customerName: string (optional, <= 150)
+//   - machineId: string (optional, <= 128)
+//   - machineName: string (optional, <= 200)
+//   - items: list (optional, <= 30)
+//   - subtotalPkr: number (optional, 0..100000000000)
+//   - discountPkr: number (optional, 0..100000000000)
+//   - taxPkr: number (optional, 0..100000000000)
+//   - totalPkr: number (required, 0..100000000000)
+//   - validUntil: timestamp|isoDateString (required)
+//   - termsAndConditions: string (optional, <= 3000)
+//   - salesPersonUid: string (optional, <= 128)
+//   - status: string (required, enum: draft|sent|revised|accepted|rejected|expired|converted)
+//   - notes: string (optional, <= 2000)
+//   - createdAt: timestamp|isoDateString (required, immutable)
+//   - updatedAt: timestamp|isoDateString (optional)
+//   - createdBy: string (optional, immutable, <= 128)
+//   - updatedBy: string (optional, <= 128)
+//
+// Collection: installations (Read: owner, technician, sales; Write: owner, technician)
+// Document ID: {installationId}
+// Fields:
+//   - machineId: string (required, 1..128)
+//   - machineName: string (optional, <= 200)
+//   - serialNumber: string (optional, <= 100)
+//   - customerId: string (required, 1..128)
+//   - customerName: string (optional, <= 150)
+//   - salesDealId: string (optional, <= 128)
+//   - siteAddress: string (required, 1..300)
+//   - city: string (optional, <= 80)
+//   - scheduledDate: timestamp|isoDateString (required)
+//   - completedDate: timestamp|isoDateString (optional)
+//   - technicianUid: string (optional, <= 128)
+//   - technicianName: string (optional, <= 100)
+//   - checklist: list (optional, <= 50)
+//   - photos: list (optional, <= 20)
+//   - handoverSigned: bool (optional)
+//   - customerFeedback: string (optional, <= 1000)
+//   - status: string (required, enum: scheduled|in_progress|awaiting_parts|completed|signed_off|cancelled)
+//   - notes: string (optional, <= 2000)
+//   - createdAt: timestamp|isoDateString (required, immutable)
+//   - updatedAt: timestamp|isoDateString (optional)
+//   - createdBy: string (optional, immutable, <= 128)
+//   - updatedBy: string (optional, <= 128)
+//
+// Collection: repairTickets (Read: owner, technician, sales; Write: owner, technician)
+// Document ID: {ticketId}
+// Fields:
+//   - ticketNumber: string (required, 1..60)
+//   - machineId: string (required, 1..128)
+//   - machineName: string (optional, <= 200)
+//   - serialNumber: string (optional, <= 100)
+//   - customerId: string (required, 1..128)
+//   - customerName: string (optional, <= 150)
+//   - issueSummary: string (required, 1..250)
+//   - issueDescription: string (optional, <= 3000)
+//   - priority: string (required, enum: low|medium|high|critical)
+//   - isWarrantyClaim: bool (optional)
+//   - assignedTechnicianUid: string (optional, <= 128)
+//   - assignedTechnicianName: string (optional, <= 100)
+//   - partsUsed: list (optional, <= 50)
+//   - serviceChargePkr: number (optional, 0..100000000)
+//   - diagnosis: string (optional, <= 2000)
+//   - resolution: string (optional, <= 2000)
+//   - photos: list (optional, <= 20)
+//   - reportedDate: timestamp|isoDateString (optional)
+//   - resolvedDate: timestamp|isoDateString (optional)
+//   - status: string (required, enum: open|assigned|in_progress|awaiting_parts|resolved|closed|cancelled)
+//   - notes: string (optional, <= 2000)
+//   - createdAt: timestamp|isoDateString (required, immutable)
+//   - updatedAt: timestamp|isoDateString (optional)
+//   - createdBy: string (optional, immutable, <= 128)
+//   - updatedBy: string (optional, <= 128)
+//
+// Collection: expenses (STRICTLY owner ONLY)
+// Document ID: {expenseId}
+// Fields:
+//   - title: string (required, 1..200)
+//   - category: string (required, enum: godown_rent|utilities|salaries|transport|marketing|maintenance|office|taxes|legal|travel|commission|other)
+//   - amountPkr: number (required, > 0..10000000000)
+//   - expenseDate: timestamp|isoDateString (required)
+//   - paymentMethod: string (optional, enum: cash|bank_transfer|cheque|card|online|other)
+//   - vendorName: string (optional, <= 150)
+//   - referenceNumber: string (optional, <= 100)
+//   - receiptUrl: string (optional, valid URL, <= 1000)
+//   - godownLocation: string (optional, <= 120)
+//   - status: string (optional, enum: pending|approved|paid|cancelled)
+//   - notes: string (optional, <= 2000)
+//   - createdAt: timestamp|isoDateString (required, immutable)
+//   - updatedAt: timestamp|isoDateString (optional)
+//   - createdBy: string (optional, immutable, <= 128)
+//   - updatedBy: string (optional, <= 128)
+//
+// Collection: settings
+// Document ID: exchangeRates (R/C/U: owner, importer; Delete: owner)
+// Fields:
+//   - usdToPkr: number (required, > 0..100000)
+//   - cnyToPkr: number (required, > 0..100000)
+//   - eurToPkr: number (optional, > 0..100000)
+//   - jpyToPkr: number (optional, > 0..100000)
+//   - gbpToPkr: number (optional, > 0..100000)
+//   - aedToPkr: number (optional, > 0..100000)
+//   - source: string (optional, <= 100)
+//   - notes: string (optional, <= 500)
+//   - updatedAt: timestamp|isoDateString (required)
+//   - updatedBy: string (optional, <= 128)
+//
+// Document ID: {settingId} (other settings — STRICTLY owner ONLY)
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Core Auth & Ownership Helper Functions
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isDocOwner() {
+      return isAuthenticated() &&
+             ('uid' in resource.data) &&
+             request.auth.uid == resource.data.uid;
+    }
+
+    function uidUnchanged() {
+      return !('uid' in request.resource.data) ||
+             request.resource.data.uid == request.auth.uid;
+    }
+
+    function uidNotModified() {
+      return !('uid' in request.resource.data) ||
+             request.resource.data.uid == resource.data.uid;
+    }
+
+    function createdByMatchesCaller() {
+      return !('createdBy' in request.resource.data) ||
+             request.resource.data.createdBy == request.auth.uid;
+    }
+
+    function updatedByMatchesCaller() {
+      return !('updatedBy' in request.resource.data) ||
+             request.resource.data.updatedBy == request.auth.uid;
+    }
+
+    // ===============================================================
+    // RBAC Authority Helpers (Custom Claims Primary + users/{uid} Fallback)
+    // ===============================================================
+
+    function validTeamRoles() {
+      return ['owner', 'importer', 'godown', 'sales', 'technician'];
+    }
+
+    function hasClaimRole() {
+      return isAuthenticated() &&
+             ('role' in request.auth.token) &&
+             request.auth.token.role is string &&
+             request.auth.token.role in validTeamRoles();
+    }
+
+    function extractActiveRole(userData) {
+      return (!('isActive' in userData) || userData.isActive == true) &&
+             ('role' in userData) &&
+             userData.role is string &&
+             userData.role in validTeamRoles()
+        ? userData.role
+        : null;
+    }
+
+    function getFallbackRole() {
+      let userPath = /databases/$(database)/documents/users/$(request.auth.uid);
+      return exists(userPath)
+        ? extractActiveRole(get(userPath).data)
+        : null;
+    }
+
+    function getUserRole() {
+      return !isAuthenticated()
+        ? null
+        : (hasClaimRole() ? request.auth.token.role : getFallbackRole());
+    }
+
+    function hasRole(role) {
+      return isAuthenticated() && getUserRole() == role;
+    }
+
+    function isRoleOwner()      { return hasRole('owner'); }
+    function isImporter()       { return hasRole('importer'); }
+    function isGodown()         { return hasRole('godown'); }
+    function isSales()          { return hasRole('sales'); }
+    function isTechnician()     { return hasRole('technician'); }
+
+    // ===============================================================
+    // Generic Schema, Type, Size & Immutability Validators
+    // ===============================================================
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function onlyFieldsChanged(fields) {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(fields);
+    }
+
+    function validStringLength(field, minLen, maxLen) {
+      return request.resource.data[field] is string &&
+             request.resource.data[field].size() >= minLen &&
+             request.resource.data[field].size() <= maxLen;
+    }
+
+    function isValidOptionalString(field, minLen, maxLen) {
+      return !(field in request.resource.data) ||
+             request.resource.data[field] == null ||
+             (request.resource.data[field] is string &&
+              request.resource.data[field].size() >= minLen &&
+              request.resource.data[field].size() <= maxLen);
+    }
+
+    function isValidEmail(email) {
+      return email is string &&
+             email.size() <= 150 &&
+             email.matches('^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$');
+    }
+
+    function isValidOptionalEmail(field) {
+      return !(field in request.resource.data) ||
+             request.resource.data[field] == null ||
+             request.resource.data[field] == '' ||
+             isValidEmail(request.resource.data[field]);
+    }
+
+    function isValidUrl(url) {
+      return url is string &&
+             url.size() <= 1000 &&
+             (url.matches('^https://.*') || url.matches('^http://.*'));
+    }
+
+    function isValidOptionalUrl(field, maxLen) {
+      return !(field in request.resource.data) ||
+             request.resource.data[field] == null ||
+             request.resource.data[field] == '' ||
+             (request.resource.data[field] is string &&
+              request.resource.data[field].size() <= maxLen &&
+              isValidUrl(request.resource.data[field]));
+    }
+
+    function isValidSafePath(path) {
+      return path is string &&
+             path.size() > 0 &&
+             path.size() <= 500 &&
+             path.matches('^[a-zA-Z0-9/_.-]+$') &&
+             !path.matches('.*\\.\\..*');
+    }
+
+    function isValidOptionalSafePath(field) {
+      return !(field in request.resource.data) ||
+             request.resource.data[field] == null ||
+             request.resource.data[field] == '' ||
+             isValidSafePath(request.resource.data[field]);
+    }
+
+    function isValidDateString(dateStr) {
+      return dateStr is string &&
+             dateStr.size() >= 10 &&
+             dateStr.size() <= 40 &&
+             (dateStr.matches('^\\d{4}-\\d{2}-\\d{2}$') ||
+              dateStr.matches('^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}.*Z?$'));
+    }
+
+    function isValidDateOrTimestamp(val) {
+      return val is timestamp || isValidDateString(val);
+    }
+
+    function isValidOptionalDateOrTimestamp(field) {
+      return !(field in request.resource.data) ||
+             request.resource.data[field] == null ||
+             request.resource.data[field] == '' ||
+             isValidDateOrTimestamp(request.resource.data[field]);
+    }
+
+    function isPositive(field) {
+      return request.resource.data[field] is number &&
+             request.resource.data[field] > 0;
+    }
+
+    function isValidNumberRange(field, minVal, maxVal) {
+      return request.resource.data[field] is number &&
+             request.resource.data[field] >= minVal &&
+             request.resource.data[field] <= maxVal;
+    }
+
+    function isValidOptionalNumber(field, minVal, maxVal) {
+      return !(field in request.resource.data) ||
+             request.resource.data[field] == null ||
+             (request.resource.data[field] is number &&
+              request.resource.data[field] >= minVal &&
+              request.resource.data[field] <= maxVal);
+    }
+
+    function isValidIntRange(field, minVal, maxVal) {
+      return request.resource.data[field] is int &&
+             request.resource.data[field] >= minVal &&
+             request.resource.data[field] <= maxVal;
+    }
+
+    function isValidOptionalInt(field, minVal, maxVal) {
+      return !(field in request.resource.data) ||
+             request.resource.data[field] == null ||
+             (request.resource.data[field] is int &&
+              request.resource.data[field] >= minVal &&
+              request.resource.data[field] <= maxVal);
+    }
+
+    function isValidOptionalBool(field) {
+      return !(field in request.resource.data) ||
+             request.resource.data[field] == null ||
+             request.resource.data[field] is bool;
+    }
+
+    function isValidList(list, maxSize) {
+      return list is list && list.size() <= maxSize;
+    }
+
+    function isValidOptionalList(field, maxSize) {
+      return !(field in request.resource.data) ||
+             request.resource.data[field] == null ||
+             isValidList(request.resource.data[field], maxSize);
+    }
+
+    function isValidCurrency(val) {
+      return val is string &&
+             val in ['USD', 'CNY', 'EUR', 'JPY', 'GBP', 'AED', 'PKR'];
+    }
+
+    function isValidOptionalCurrency(field) {
+      return !(field in request.resource.data) ||
+             request.resource.data[field] == null ||
+             isValidCurrency(request.resource.data[field]);
+    }
+
+    function isValidOptionalEnum(field, allowedValues) {
+      return !(field in request.resource.data) ||
+             request.resource.data[field] == null ||
+             (request.resource.data[field] is string &&
+              request.resource.data[field] in allowedValues);
+    }
+
+    function isValidAuditMetadata() {
+      return isValidDateOrTimestamp(request.resource.data.createdAt) &&
+             isValidOptionalDateOrTimestamp('updatedAt') &&
+             isValidOptionalString('createdBy', 1, 128) &&
+             isValidOptionalString('updatedBy', 1, 128);
+    }
+
+    // ===============================================================
+    // Domain Validators (MANDATORY: invoked on BOTH create and update)
+    // ===============================================================
+
+    // 1. users
+    function isValidUser(data, userId) {
+      return hasOnlyAllowedFields([
+               'uid', 'displayName', 'email', 'role', 'phone',
+               'department', 'city', 'isActive', 'photoUrl',
+               'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+             ]) &&
+             hasRequiredFields(['uid', 'displayName', 'email', 'role', 'createdAt']) &&
+             data.uid is string && data.uid == userId && data.uid.size() >= 1 && data.uid.size() <= 128 &&
+             validStringLength('displayName', 1, 100) &&
+             isValidEmail(data.email) &&
+             data.role is string &&
+             data.role in ['owner', 'importer', 'godown', 'sales', 'technician', 'pending'] &&
+             isValidOptionalString('phone', 0, 40) &&
+             isValidOptionalString('department', 0, 60) &&
+             isValidOptionalString('city', 0, 60) &&
+             isValidOptionalBool('isActive') &&
+             isValidOptionalUrl('photoUrl', 500) &&
+             isValidDateOrTimestamp(data.createdAt) &&
+             isValidOptionalDateOrTimestamp('updatedAt') &&
+             isValidOptionalString('createdBy', 1, 128) &&
+             isValidOptionalString('updatedBy', 1, 128);
+    }
+
+    // 2. suppliers
+    function isValidSupplier(data) {
+      return hasOnlyAllowedFields([
+               'name', 'companyName', 'country', 'city', 'contactPerson',
+               'email', 'phone', 'wechatId', 'whatsapp', 'address',
+               'bankDetails', 'currency', 'categories', 'rating', 'status',
+               'notes', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+             ]) &&
+             hasRequiredFields(['name', 'country', 'createdAt']) &&
+             data.name is string && validStringLength('name', 1, 150) &&
+             isValidOptionalString('companyName', 0, 150) &&
+             data.country is string && validStringLength('country', 1, 80) &&
+             isValidOptionalString('city', 0, 80) &&
+             isValidOptionalString('contactPerson', 0, 100) &&
+             isValidOptionalEmail('email') &&
+             isValidOptionalString('phone', 0, 40) &&
+             isValidOptionalString('wechatId', 0, 60) &&
+             isValidOptionalString('whatsapp', 0, 40) &&
+             isValidOptionalString('address', 0, 300) &&
+             isValidOptionalString('bankDetails', 0, 500) &&
+             isValidOptionalCurrency('currency') &&
+             isValidOptionalList('categories', 20) &&
+             isValidOptionalNumber('rating', 0, 5) &&
+             isValidOptionalEnum('status', ['active', 'inactive', 'blacklisted']) &&
+             isValidOptionalString('notes', 0, 2000) &&
+             isValidAuditMetadata();
+    }
+
+    // 3. purchaseOrders
+    function isValidPurchaseOrder(data) {
+      return hasOnlyAllowedFields([
+               'poNumber', 'supplierId', 'supplierName', 'orderDate',
+               'expectedDeliveryDate', 'currency', 'exchangeRate',
+               'totalAmount', 'totalAmountPkr', 'advancePaid', 'incoterm',
+               'paymentTerms', 'items', 'status', 'notes',
+               'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+             ]) &&
+             hasRequiredFields(['poNumber', 'supplierId', 'orderDate', 'currency', 'totalAmount', 'status', 'createdAt']) &&
+             validStringLength('poNumber', 1, 60) &&
+             validStringLength('supplierId', 1, 128) &&
+             isValidOptionalString('supplierName', 0, 150) &&
+             isValidDateOrTimestamp(data.orderDate) &&
+             isValidOptionalDateOrTimestamp('expectedDeliveryDate') &&
+             isValidCurrency(data.currency) &&
+             isValidOptionalNumber('exchangeRate', 0.0001, 100000) &&
+             isValidNumberRange('totalAmount', 0, 10000000000) &&
+             isValidOptionalNumber('totalAmountPkr', 0, 100000000000) &&
+             isValidOptionalNumber('advancePaid', 0, 10000000000) &&
+             isValidOptionalEnum('incoterm', ['FOB', 'CIF', 'CFR', 'EXW', 'DDP', 'DAP', 'CNF']) &&
+             isValidOptionalString('paymentTerms', 0, 200) &&
+             isValidOptionalList('items', 50) &&
+             data.status is string &&
+             data.status in [
+               'draft', 'sent', 'confirmed', 'in_production', 'shipped',
+               'partially_received', 'received', 'completed', 'cancelled'
+             ] &&
+             isValidOptionalString('notes', 0, 2000) &&
+             isValidAuditMetadata();
+    }
+
+    // 4. overseasPayments
+    function isValidOverseasPayment(data) {
+      return hasOnlyAllowedFields([
+               'poId', 'poNumber', 'supplierId', 'supplierName', 'paymentDate',
+               'amountForeign', 'currency', 'exchangeRate', 'amountPkr',
+               'bankChargesPkr', 'method', 'bankName', 'referenceNumber',
+               'receiptUrl', 'status', 'notes',
+               'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+             ]) &&
+             hasRequiredFields([
+               'supplierId', 'paymentDate', 'amountForeign', 'currency',
+               'exchangeRate', 'amountPkr', 'method', 'status', 'createdAt'
+             ]) &&
+             isValidOptionalString('poId', 0, 128) &&
+             isValidOptionalString('poNumber', 0, 60) &&
+             validStringLength('supplierId', 1, 128) &&
+             isValidOptionalString('supplierName', 0, 150) &&
+             isValidDateOrTimestamp(data.paymentDate) &&
+             isPositive('amountForeign') &&
+             isValidNumberRange('amountForeign', 0.01, 10000000000) &&
+             isValidCurrency(data.currency) &&
+             isPositive('exchangeRate') &&
+             isValidNumberRange('exchangeRate', 0.0001, 100000) &&
+             isValidNumberRange('amountPkr', 0, 100000000000) &&
+             isValidOptionalNumber('bankChargesPkr', 0, 100000000) &&
+             data.method is string &&
+             data.method in ['TT', 'LC', 'CAD', 'DA', 'DP', 'wire', 'bank_transfer', 'other'] &&
+             isValidOptionalString('bankName', 0, 120) &&
+             isValidOptionalString('referenceNumber', 0, 100) &&
+             isValidOptionalUrl('receiptUrl', 1000) &&
+             data.status is string &&
+             data.status in ['pending', 'initiated', 'completed', 'verified', 'cancelled', 'failed'] &&
+             isValidOptionalString('notes', 0, 2000) &&
+             isValidAuditMetadata();
+    }
+
+    // 5. shipments
+    function isValidShipment(data) {
+      return hasOnlyAllowedFields([
+               'shipmentNumber', 'blNumber', 'containerNumber', 'containerSize',
+               'poIds', 'poId', 'supplierId', 'supplierName', 'shippingLine',
+               'vesselName', 'portOfLoading', 'portOfDischarge', 'etd', 'eta',
+               'arrivalDate', 'clearanceDate', 'clearingAgent', 'gdNumber',
+               'destinationGodown', 'machineIds', 'status', 'notes',
+               'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+             ]) &&
+             hasRequiredFields(['blNumber', 'status', 'createdAt']) &&
+             isValidOptionalString('shipmentNumber', 0, 60) &&
+             validStringLength('blNumber', 1, 80) &&
+             isValidOptionalString('containerNumber', 0, 60) &&
+             isValidOptionalEnum('containerSize', ['20ft', '40ft', '40ft_HC', 'LCL', 'air', 'breakbulk']) &&
+             isValidOptionalList('poIds', 30) &&
+             isValidOptionalString('poId', 0, 128) &&
+             isValidOptionalString('supplierId', 0, 128) &&
+             isValidOptionalString('supplierName', 0, 150) &&
+             isValidOptionalString('shippingLine', 0, 120) &&
+             isValidOptionalString('vesselName', 0, 120) &&
+             isValidOptionalString('portOfLoading', 0, 100) &&
+             isValidOptionalString('portOfDischarge', 0, 100) &&
+             isValidOptionalDateOrTimestamp('etd') &&
+             isValidOptionalDateOrTimestamp('eta') &&
+             isValidOptionalDateOrTimestamp('arrivalDate') &&
+             isValidOptionalDateOrTimestamp('clearanceDate') &&
+             isValidOptionalString('clearingAgent', 0, 120) &&
+             isValidOptionalString('gdNumber', 0, 80) &&
+             isValidOptionalString('destinationGodown', 0, 120) &&
+             isValidOptionalList('machineIds', 100) &&
+             data.status is string &&
+             data.status in [
+               'booked', 'in_transit', 'at_port', 'customs_clearance',
+               'cleared', 'in_land_transit', 'delivered_to_godown',
+               'delayed', 'cancelled'
+             ] &&
+             isValidOptionalString('notes', 0, 2000) &&
+             isValidAuditMetadata();
+    }
+
+    // 6. documents
+    function isValidDocument(data) {
+      return hasOnlyAllowedFields([
+               'title', 'docType', 'referenceNumber', 'poId', 'shipmentId',
+               'supplierId', 'fileUrl', 'storagePath', 'fileName', 'mimeType',
+               'fileSizeBytes', 'issueDate', 'expiryDate', 'status', 'notes',
+               'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+             ]) &&
+             hasRequiredFields(['title', 'docType', 'createdAt']) &&
+             validStringLength('title', 1, 200) &&
+             data.docType is string &&
+             data.docType in [
+               'bill_of_lading', 'commercial_invoice', 'packing_list', 'gd',
+               'certificate_of_origin', 'lc_copy', 'insurance',
+               'inspection_certificate', 'tt_receipt', 'customs_receipt', 'other'
+             ] &&
+             isValidOptionalString('referenceNumber', 0, 100) &&
+             isValidOptionalString('poId', 0, 128) &&
+             isValidOptionalString('shipmentId', 0, 128) &&
+             isValidOptionalString('supplierId', 0, 128) &&
+             isValidOptionalUrl('fileUrl', 1000) &&
+             isValidOptionalSafePath('storagePath') &&
+             isValidOptionalString('fileName', 0, 255) &&
+             isValidOptionalString('mimeType', 0, 100) &&
+             isValidOptionalInt('fileSizeBytes', 0, 104857600) &&
+             isValidOptionalDateOrTimestamp('issueDate') &&
+             isValidOptionalDateOrTimestamp('expiryDate') &&
+             isValidOptionalEnum('status', ['pending', 'received', 'verified', 'submitted_to_customs', 'archived']) &&
+             isValidOptionalString('notes', 0, 2000) &&
+             isValidAuditMetadata();
+    }
+
+    // 7. machineCosts (STRICT PRIVACY LOCK: landed cost breakdown)
+    function isValidMachineCost(data) {
+      return hasOnlyAllowedFields([
+               'machineId', 'poId', 'shipmentId', 'supplierId', 'currency',
+               'exchangeRate', 'purchasePriceForeign', 'purchasePricePkr',
+               'seaFreightPkr', 'insurancePkr', 'customsDutyPkr', 'salesTaxPkr',
+               'incomeTaxPkr', 'clearingAgentFeePkr', 'portChargesPkr',
+               'demurragePkr', 'inlandTransportPkr', 'reconditioningPkr',
+               'otherCostsPkr', 'totalLandedCostPkr', 'notes',
+               'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+             ]) &&
+             hasRequiredFields([
+               'machineId', 'currency', 'exchangeRate',
+               'purchasePriceForeign', 'purchasePricePkr',
+               'totalLandedCostPkr', 'createdAt'
+             ]) &&
+             validStringLength('machineId', 1, 128) &&
+             isValidOptionalString('poId', 0, 128) &&
+             isValidOptionalString('shipmentId', 0, 128) &&
+             isValidOptionalString('supplierId', 0, 128) &&
+             isValidCurrency(data.currency) &&
+             isPositive('exchangeRate') &&
+             isValidNumberRange('exchangeRate', 0.0001, 100000) &&
+             isValidNumberRange('purchasePriceForeign', 0, 10000000000) &&
+             isValidNumberRange('purchasePricePkr', 0, 100000000000) &&
+             isValidOptionalNumber('seaFreightPkr', 0, 10000000000) &&
+             isValidOptionalNumber('insurancePkr', 0, 10000000000) &&
+             isValidOptionalNumber('customsDutyPkr', 0, 10000000000) &&
+             isValidOptionalNumber('salesTaxPkr', 0, 10000000000) &&
+             isValidOptionalNumber('incomeTaxPkr', 0, 10000000000) &&
+             isValidOptionalNumber('clearingAgentFeePkr', 0, 10000000000) &&
+             isValidOptionalNumber('portChargesPkr', 0, 10000000000) &&
+             isValidOptionalNumber('demurragePkr', 0, 10000000000) &&
+             isValidOptionalNumber('inlandTransportPkr', 0, 10000000000) &&
+             isValidOptionalNumber('reconditioningPkr', 0, 10000000000) &&
+             isValidOptionalNumber('otherCostsPkr', 0, 10000000000) &&
+             isValidNumberRange('totalLandedCostPkr', 0, 100000000000) &&
+             isValidOptionalString('notes', 0, 2000) &&
+             isValidAuditMetadata();
+    }
+
+    // 8. machines (Strict separation: NO landed cost fields permitted)
+    function isValidMachine(data) {
+      return hasOnlyAllowedFields([
+               'code', 'name', 'category', 'brand', 'model', 'serialNumber',
+               'yearOfManufacture', 'originCountry', 'condition', 'status',
+               'sellingPricePkr', 'minSellingPricePkr', 'godownLocation',
+               'bayNumber', 'shipmentId', 'arrivalDate', 'specs',
+               'powerRequirement', 'weightKg', 'dimensions', 'photos',
+               'inspectionNotes', 'warrantyStatus', 'warrantyMonths',
+               'warrantyStartDate', 'warrantyEndDate', 'warrantyNotes',
+               'lastServiceDate', 'customerId', 'salesDealId', 'notes',
+               'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+             ]) &&
+             hasRequiredFields([
+               'name', 'category', 'model', 'serialNumber',
+               'condition', 'status', 'sellingPricePkr', 'createdAt'
+             ]) &&
+             isValidOptionalString('code', 0, 60) &&
+             validStringLength('name', 1, 200) &&
+             validStringLength('category', 1, 100) &&
+             isValidOptionalString('brand', 0, 100) &&
+             validStringLength('model', 1, 120) &&
+             validStringLength('serialNumber', 1, 100) &&
+             isValidOptionalInt('yearOfManufacture', 1950, 2100) &&
+             isValidOptionalString('originCountry', 0, 80) &&
+             data.condition is string &&
+             data.condition in ['new', 'used', 'refurbished', 'needs_repair', 'damaged'] &&
+             data.status is string &&
+             data.status in [
+               'in_transit', 'in_godown', 'available', 'reserved', 'sold',
+               'dispatched', 'installed', 'under_maintenance', 'warranty_claim', 'retired'
+             ] &&
+             isValidNumberRange('sellingPricePkr', 0, 100000000000) &&
+             isValidOptionalNumber('minSellingPricePkr', 0, 100000000000) &&
+             isValidOptionalString('godownLocation', 0, 120) &&
+             isValidOptionalString('bayNumber', 0, 40) &&
+             isValidOptionalString('shipmentId', 0, 128) &&
+             isValidOptionalDateOrTimestamp('arrivalDate') &&
+             isValidOptionalString('specs', 0, 3000) &&
+             isValidOptionalString('powerRequirement', 0, 100) &&
+             isValidOptionalNumber('weightKg', 0, 1000000) &&
+             isValidOptionalString('dimensions', 0, 120) &&
+             isValidOptionalList('photos', 20) &&
+             isValidOptionalString('inspectionNotes', 0, 2000) &&
+             isValidOptionalEnum('warrantyStatus', ['none', 'active', 'expired', 'void', 'claimed']) &&
+             isValidOptionalInt('warrantyMonths', 0, 120) &&
+             isValidOptionalDateOrTimestamp('warrantyStartDate') &&
+             isValidOptionalDateOrTimestamp('warrantyEndDate') &&
+             isValidOptionalString('warrantyNotes', 0, 1000) &&
+             isValidOptionalDateOrTimestamp('lastServiceDate') &&
+             isValidOptionalString('customerId', 0, 128) &&
+             isValidOptionalString('salesDealId', 0, 128) &&
+             isValidOptionalString('notes', 0, 2000) &&
+             isValidAuditMetadata();
+    }
+
+    // Allowed operational fields that `godown` may update on `machines`
+    // (explicitly excludes sellingPricePkr, minSellingPricePkr, sales/warranty/audit immutables)
+    function godownMachineEditableFields() {
+      return [
+        'code', 'name', 'category', 'brand', 'model', 'serialNumber',
+        'yearOfManufacture', 'originCountry', 'condition', 'status',
+        'godownLocation', 'bayNumber', 'shipmentId', 'arrivalDate',
+        'specs', 'powerRequirement', 'weightKg', 'dimensions',
+        'photos', 'inspectionNotes', 'notes', 'updatedAt', 'updatedBy'
+      ];
+    }
+
+    // Allowed status & warranty fields that `technician` may update on `machines`
+    function technicianMachineEditableFields() {
+      return [
+        'status', 'condition', 'warrantyStatus', 'warrantyMonths',
+        'warrantyStartDate', 'warrantyEndDate', 'warrantyNotes',
+        'lastServiceDate', 'updatedAt', 'updatedBy'
+      ];
+    }
+
+    // 9. spareParts
+    function isValidSparePart(data) {
+      return hasOnlyAllowedFields([
+               'partNumber', 'name', 'category', 'compatibleModels',
+               'compatibleMachineCategory', 'quantity', 'minStockLevel',
+               'unit', 'unitPricePkr', 'godownLocation', 'binLocation',
+               'supplierNote', 'notes',
+               'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+             ]) &&
+             hasRequiredFields(['partNumber', 'name', 'quantity', 'createdAt']) &&
+             data.partNumber is string && validStringLength('partNumber', 1, 80) &&
+             data.name is string && validStringLength('name', 1, 150) &&
+             isValidOptionalString('category', 0, 80) &&
+             isValidOptionalList('compatibleModels', 50) &&
+             isValidOptionalString('compatibleMachineCategory', 0, 100) &&
+             data.quantity is int && isValidIntRange('quantity', 0, 1000000) &&
+             isValidOptionalInt('minStockLevel', 0, 1000000) &&
+             isValidOptionalString('unit', 0, 30) &&
+             isValidOptionalNumber('unitPricePkr', 0, 100000000) &&
+             isValidOptionalString('godownLocation', 0, 120) &&
+             isValidOptionalString('binLocation', 0, 60) &&
+             isValidOptionalString('supplierNote', 0, 200) &&
+             isValidOptionalString('notes', 0, 1000) &&
+             isValidAuditMetadata();
+    }
+
+    // 10. customers
+    function isValidCustomer(data) {
+      return hasOnlyAllowedFields([
+               'name', 'companyName', 'phone', 'whatsapp', 'email',
+               'cnic', 'ntn', 'strn', 'city', 'address', 'industry',
+               'creditLimitPkr', 'outstandingBalancePkr', 'assignedSalesUid',
+               'status', 'notes',
+               'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+             ]) &&
+             hasRequiredFields(['name', 'phone', 'city', 'createdAt']) &&
+             data.name is string && validStringLength('name', 1, 150) &&
+             isValidOptionalString('companyName', 0, 150) &&
+             data.phone is string && validStringLength('phone', 1, 40) &&
+             isValidOptionalString('whatsapp', 0, 40) &&
+             isValidOptionalEmail('email') &&
+             isValidOptionalString('cnic', 0, 30) &&
+             isValidOptionalString('ntn', 0, 30) &&
+             isValidOptionalString('strn', 0, 30) &&
+             validStringLength('city', 1, 80) &&
+             isValidOptionalString('address', 0, 300) &&
+             isValidOptionalString('industry', 0, 100) &&
+             isValidOptionalNumber('creditLimitPkr', 0, 100000000000) &&
+             isValidOptionalNumber('outstandingBalancePkr', 0, 100000000000) &&
+             isValidOptionalString('assignedSalesUid', 0, 128) &&
+             isValidOptionalEnum('status', ['lead', 'active', 'vip', 'inactive', 'blocked']) &&
+             isValidOptionalString('notes', 0, 2000) &&
+             isValidAuditMetadata();
+    }
+
+    // 11. salesDeals
+    function isValidSalesDeal(data) {
+      return hasOnlyAllowedFields([
+               'dealNumber', 'customerId', 'customerName', 'machineId',
+               'machineName', 'quotationId', 'dealDate', 'agreedPricePkr',
+               'discountPkr', 'advancePaidPkr', 'totalReceivedPkr',
+               'remainingBalancePkr', 'paymentPlan', 'installments',
+               'deliveryDate', 'warrantyMonths', 'salesPersonUid',
+               'salesPersonName', 'status', 'notes',
+               'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+             ]) &&
+             hasRequiredFields([
+               'dealNumber', 'customerId', 'machineId', 'dealDate',
+               'agreedPricePkr', 'status', 'createdAt'
+             ]) &&
+             validStringLength('dealNumber', 1, 60) &&
+             validStringLength('customerId', 1, 128) &&
+             isValidOptionalString('customerName', 0, 150) &&
+             validStringLength('machineId', 1, 128) &&
+             isValidOptionalString('machineName', 0, 200) &&
+             isValidOptionalString('quotationId', 0, 128) &&
+             isValidDateOrTimestamp(data.dealDate) &&
+             isPositive('agreedPricePkr') &&
+             isValidNumberRange('agreedPricePkr', 1, 100000000000) &&
+             isValidOptionalNumber('discountPkr', 0, 100000000000) &&
+             isValidOptionalNumber('advancePaidPkr', 0, 100000000000) &&
+             isValidOptionalNumber('totalReceivedPkr', 0, 100000000000) &&
+             isValidOptionalNumber('remainingBalancePkr', 0, 100000000000) &&
+             isValidOptionalEnum('paymentPlan', ['cash', 'bank_transfer', 'installments', 'cheque', 'lc_local', 'mixed']) &&
+             isValidOptionalList('installments', 60) &&
+             isValidOptionalDateOrTimestamp('deliveryDate') &&
+             isValidOptionalInt('warrantyMonths', 0, 120) &&
+             isValidOptionalString('salesPersonUid', 0, 128) &&
+             isValidOptionalString('salesPersonName', 0, 100) &&
+             data.status is string &&
+             data.status in [
+               'negotiation', 'token_received', 'confirmed', 'partially_paid',
+               'paid', 'dispatched', 'delivered', 'completed', 'cancelled'
+             ] &&
+             isValidOptionalString('notes', 0, 2000) &&
+             isValidAuditMetadata();
+    }
+
+    // 12. quotations
+    function isValidQuotation(data) {
+      return hasOnlyAllowedFields([
+               'quotationNumber', 'customerId', 'customerName', 'machineId',
+               'machineName', 'items', 'subtotalPkr', 'discountPkr', 'taxPkr',
+               'totalPkr', 'validUntil', 'termsAndConditions', 'salesPersonUid',
+               'status', 'notes',
+               'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+             ]) &&
+             hasRequiredFields([
+               'quotationNumber', 'customerId', 'totalPkr',
+               'validUntil', 'status', 'createdAt'
+             ]) &&
+             validStringLength('quotationNumber', 1, 60) &&
+             validStringLength('customerId', 1, 128) &&
+             isValidOptionalString('customerName', 0, 150) &&
+             isValidOptionalString('machineId', 0, 128) &&
+             isValidOptionalString('machineName', 0, 200) &&
+             isValidOptionalList('items', 30) &&
+             isValidOptionalNumber('subtotalPkr', 0, 100000000000) &&
+             isValidOptionalNumber('discountPkr', 0, 100000000000) &&
+             isValidOptionalNumber('taxPkr', 0, 100000000000) &&
+             isValidNumberRange('totalPkr', 0, 100000000000) &&
+             isValidDateOrTimestamp(data.validUntil) &&
+             isValidOptionalString('termsAndConditions', 0, 3000) &&
+             isValidOptionalString('salesPersonUid', 0, 128) &&
+             data.status is string &&
+             data.status in ['draft', 'sent', 'revised', 'accepted', 'rejected', 'expired', 'converted'] &&
+             isValidOptionalString('notes', 0, 2000) &&
+             isValidAuditMetadata();
+    }
+
+    // 13. installations
+    function isValidInstallation(data) {
+      return hasOnlyAllowedFields([
+               'machineId', 'machineName', 'serialNumber', 'customerId',
+               'customerName', 'salesDealId', 'siteAddress', 'city',
+               'scheduledDate', 'completedDate', 'technicianUid',
+               'technicianName', 'checklist', 'photos', 'handoverSigned',
+               'customerFeedback', 'status', 'notes',
+               'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+             ]) &&
+             hasRequiredFields([
+               'machineId', 'customerId', 'siteAddress',
+               'scheduledDate', 'status', 'createdAt'
+             ]) &&
+             validStringLength('machineId', 1, 128) &&
+             isValidOptionalString('machineName', 0, 200) &&
+             isValidOptionalString('serialNumber', 0, 100) &&
+             validStringLength('customerId', 1, 128) &&
+             isValidOptionalString('customerName', 0, 150) &&
+             isValidOptionalString('salesDealId', 0, 128) &&
+             validStringLength('siteAddress', 1, 300) &&
+             isValidOptionalString('city', 0, 80) &&
+             isValidDateOrTimestamp(data.scheduledDate) &&
+             isValidOptionalDateOrTimestamp('completedDate') &&
+             isValidOptionalString('technicianUid', 0, 128) &&
+             isValidOptionalString('technicianName', 0, 100) &&
+             isValidOptionalList('checklist', 50) &&
+             isValidOptionalList('photos', 20) &&
+             isValidOptionalBool('handoverSigned') &&
+             isValidOptionalString('customerFeedback', 0, 1000) &&
+             data.status is string &&
+             data.status in [
+               'scheduled', 'in_progress', 'awaiting_parts',
+               'completed', 'signed_off', 'cancelled'
+             ] &&
+             isValidOptionalString('notes', 0, 2000) &&
+             isValidAuditMetadata();
+    }
+
+    // 14. repairTickets
+    function isValidRepairTicket(data) {
+      return hasOnlyAllowedFields([
+               'ticketNumber', 'machineId', 'machineName', 'serialNumber',
+               'customerId', 'customerName', 'issueSummary', 'issueDescription',
+               'priority', 'isWarrantyClaim', 'assignedTechnicianUid',
+               'assignedTechnicianName', 'partsUsed', 'serviceChargePkr',
+               'diagnosis', 'resolution', 'photos', 'reportedDate',
+               'resolvedDate', 'status', 'notes',
+               'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+             ]) &&
+             hasRequiredFields([
+               'ticketNumber', 'machineId', 'customerId',
+               'issueSummary', 'priority', 'status', 'createdAt'
+             ]) &&
+             validStringLength('ticketNumber', 1, 60) &&
+             validStringLength('machineId', 1, 128) &&
+             isValidOptionalString('machineName', 0, 200) &&
+             isValidOptionalString('serialNumber', 0, 100) &&
+             validStringLength('customerId', 1, 128) &&
+             isValidOptionalString('customerName', 0, 150) &&
+             validStringLength('issueSummary', 1, 250) &&
+             isValidOptionalString('issueDescription', 0, 3000) &&
+             data.priority is string &&
+             data.priority in ['low', 'medium', 'high', 'critical'] &&
+             isValidOptionalBool('isWarrantyClaim') &&
+             isValidOptionalString('assignedTechnicianUid', 0, 128) &&
+             isValidOptionalString('assignedTechnicianName', 0, 100) &&
+             isValidOptionalList('partsUsed', 50) &&
+             isValidOptionalNumber('serviceChargePkr', 0, 100000000) &&
+             isValidOptionalString('diagnosis', 0, 2000) &&
+             isValidOptionalString('resolution', 0, 2000) &&
+             isValidOptionalList('photos', 20) &&
+             isValidOptionalDateOrTimestamp('reportedDate') &&
+             isValidOptionalDateOrTimestamp('resolvedDate') &&
+             data.status is string &&
+             data.status in [
+               'open', 'assigned', 'in_progress', 'awaiting_parts',
+               'resolved', 'closed', 'cancelled'
+             ] &&
+             isValidOptionalString('notes', 0, 2000) &&
+             isValidAuditMetadata();
+    }
+
+    // 15. expenses (owner-only financial records)
+    function isValidExpense(data) {
+      return hasOnlyAllowedFields([
+               'title', 'category', 'amountPkr', 'expenseDate', 'paymentMethod',
+               'vendorName', 'referenceNumber', 'receiptUrl', 'godownLocation',
+               'status', 'notes',
+               'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+             ]) &&
+             hasRequiredFields(['title', 'category', 'amountPkr', 'expenseDate', 'createdAt']) &&
+             validStringLength('title', 1, 200) &&
+             data.category is string &&
+             data.category in [
+               'godown_rent', 'utilities', 'salaries', 'transport', 'marketing',
+               'maintenance', 'office', 'taxes', 'legal', 'travel', 'commission', 'other'
+             ] &&
+             isPositive('amountPkr') &&
+             isValidNumberRange('amountPkr', 0.01, 10000000000) &&
+             isValidDateOrTimestamp(data.expenseDate) &&
+             isValidOptionalEnum('paymentMethod', ['cash', 'bank_transfer', 'cheque', 'card', 'online', 'other']) &&
+             isValidOptionalString('vendorName', 0, 150) &&
+             isValidOptionalString('referenceNumber', 0, 100) &&
+             isValidOptionalUrl('receiptUrl', 1000) &&
+             isValidOptionalString('godownLocation', 0, 120) &&
+             isValidOptionalEnum('status', ['pending', 'approved', 'paid', 'cancelled']) &&
+             isValidOptionalString('notes', 0, 2000) &&
+             isValidAuditMetadata();
+    }
+
+    // 16a. settings/exchangeRates
+    function isValidExchangeRates(data) {
+      return hasOnlyAllowedFields([
+               'usdToPkr', 'cnyToPkr', 'eurToPkr', 'jpyToPkr',
+               'gbpToPkr', 'aedToPkr', 'source', 'notes',
+               'updatedAt', 'updatedBy'
+             ]) &&
+             hasRequiredFields(['usdToPkr', 'cnyToPkr', 'updatedAt']) &&
+             isPositive('usdToPkr') && isValidNumberRange('usdToPkr', 1, 100000) &&
+             isPositive('cnyToPkr') && isValidNumberRange('cnyToPkr', 0.01, 100000) &&
+             isValidOptionalNumber('eurToPkr', 1, 100000) &&
+             isValidOptionalNumber('jpyToPkr', 0.01, 100000) &&
+             isValidOptionalNumber('gbpToPkr', 1, 100000) &&
+             isValidOptionalNumber('aedToPkr', 1, 100000) &&
+             isValidOptionalString('source', 0, 100) &&
+             isValidOptionalString('notes', 0, 500) &&
+             isValidDateOrTimestamp(data.updatedAt) &&
+             isValidOptionalString('updatedBy', 1, 128);
+    }
+
+    // 16b. settings/{other} (owner-only app configuration)
+    function isValidGenericSetting(data) {
+      return data.keys().size() > 0 &&
+             data.keys().size() <= 30 &&
+             hasRequiredFields(['updatedAt']) &&
+             isValidDateOrTimestamp(data.updatedAt) &&
+             isValidOptionalString('updatedBy', 1, 128);
+    }
+
+    // ===============================================================
+    // Collection Match Rules
+    // ===============================================================
+
+    // 1. Users & Role Directory (PII Protected — NO blanket read)
+    match /users/{userId} {
+      // Only the user themselves or the owner may read PII user records.
+      allow read: if isOwner(userId) || isRoleOwner();
+
+      // Owner can provision any valid team role.
+      // Self-registration is strictly locked to role == 'pending' & inactive
+      // (grants ZERO access to business collections; prevents privilege escalation).
+      allow create: if isValidUser(request.resource.data, userId) &&
+                       createdByMatchesCaller() &&
+                       (
+                         isRoleOwner() ||
+                         (isOwner(userId) &&
+                          request.resource.data.role == 'pending' &&
+                          (!('isActive' in request.resource.data) ||
+                           request.resource.data.isActive == false))
+                       );
+
+      // Owner can manage team roles & active status.
+      // Users updating their own profile CANNOT alter uid, role, email, isActive, or createdAt.
+      allow update: if isValidUser(request.resource.data, userId) &&
+                       uidNotModified() &&
+                       updatedByMatchesCaller() &&
+                       areImmutableFieldsUnchanged(['uid', 'createdAt', 'createdBy']) &&
+                       (
+                         isRoleOwner() ||
+                         (isOwner(userId) &&
+                          areImmutableFieldsUnchanged(['role', 'email', 'isActive']) &&
+                          request.resource.data.role == resource.data.role)
+                       );
+
+      // Only owner can remove team members (and cannot self-delete to avoid lockout).
+      allow delete: if isRoleOwner() && userId != request.auth.uid;
+    }
+
+    // 2. Suppliers — Privacy Locked: owner & importer ONLY
+    match /suppliers/{supplierId} {
+      allow read: if isRoleOwner() || isImporter();
+      allow create: if (isRoleOwner() || isImporter()) &&
+                       createdByMatchesCaller() &&
+                       updatedByMatchesCaller() &&
+                       isValidSupplier(request.resource.data);
+      allow update: if (isRoleOwner() || isImporter()) &&
+                       updatedByMatchesCaller() &&
+                       areImmutableFieldsUnchanged(['createdAt', 'createdBy']) &&
+                       isValidSupplier(request.resource.data);
+      allow delete: if isRoleOwner() || isImporter();
+    }
+
+    // 3. Purchase Orders — Privacy Locked: owner & importer ONLY
+    match /purchaseOrders/{poId} {
+      allow read: if isRoleOwner() || isImporter();
+      allow create: if (isRoleOwner() || isImporter()) &&
+                       createdByMatchesCaller() &&
+                       updatedByMatchesCaller() &&
+                       isValidPurchaseOrder(request.resource.data);
+      allow update: if (isRoleOwner() || isImporter()) &&
+                       updatedByMatchesCaller() &&
+                       areImmutableFieldsUnchanged(['createdAt', 'createdBy']) &&
+                       isValidPurchaseOrder(request.resource.data);
+      allow delete: if isRoleOwner() || isImporter();
+    }
+
+    // 4. Overseas Payments — Privacy Locked: owner & importer ONLY
+    match /overseasPayments/{paymentId} {
+      allow read: if isRoleOwner() || isImporter();
+      allow create: if (isRoleOwner() || isImporter()) &&
+                       createdByMatchesCaller() &&
+                       updatedByMatchesCaller() &&
+                       isValidOverseasPayment(request.resource.data);
+      allow update: if (isRoleOwner() || isImporter()) &&
+                       updatedByMatchesCaller() &&
+                       areImmutableFieldsUnchanged(['createdAt', 'createdBy']) &&
+                       isValidOverseasPayment(request.resource.data);
+      allow delete: if isRoleOwner() || isImporter();
+    }
+
+    // 5. Shipments — Read: owner, importer, godown; Write: owner & importer ONLY
+    //    STRICT PRIVACY LOCK: Denied to sales & technician.
+    match /shipments/{shipmentId} {
+      allow read: if isRoleOwner() || isImporter() || isGodown();
+      allow create: if (isRoleOwner() || isImporter()) &&
+                       createdByMatchesCaller() &&
+                       updatedByMatchesCaller() &&
+                       isValidShipment(request.resource.data);
+      allow update: if (isRoleOwner() || isImporter()) &&
+                       updatedByMatchesCaller() &&
+                       areImmutableFieldsUnchanged(['createdAt', 'createdBy']) &&
+                       isValidShipment(request.resource.data);
+      allow delete: if isRoleOwner() || isImporter();
+    }
+
+    // 6. Import Documents — Privacy Locked: owner & importer ONLY
+    match /documents/{docId} {
+      allow read: if isRoleOwner() || isImporter();
+      allow create: if (isRoleOwner() || isImporter()) &&
+                       createdByMatchesCaller() &&
+                       updatedByMatchesCaller() &&
+                       isValidDocument(request.resource.data);
+      allow update: if (isRoleOwner() || isImporter()) &&
+                       updatedByMatchesCaller() &&
+                       areImmutableFieldsUnchanged(['createdAt', 'createdBy']) &&
+                       isValidDocument(request.resource.data);
+      allow delete: if isRoleOwner() || isImporter();
+    }
+
+    // 7. Machine Landed Costs — HIGHEST PRIVACY LOCK: owner & importer ONLY
+    //    STRICTLY DENIED to godown, sales, and technician.
+    match /machineCosts/{costId} {
+      allow read: if isRoleOwner() || isImporter();
+      allow create: if (isRoleOwner() || isImporter()) &&
+                       createdByMatchesCaller() &&
+                       updatedByMatchesCaller() &&
+                       isValidMachineCost(request.resource.data);
+      allow update: if (isRoleOwner() || isImporter()) &&
+                       updatedByMatchesCaller() &&
+                       areImmutableFieldsUnchanged(['createdAt', 'createdBy']) &&
+                       isValidMachineCost(request.resource.data);
+      allow delete: if isRoleOwner() || isImporter();
+    }
+
+    // 8. Machines Inventory — Multi-Role Field-Restricted Access
+    //    - owner: full R/W/D
+    //    - godown: R/C/U operational fields ONLY; sellingPricePkr & minSellingPricePkr
+    //              strictly immutable on update; delete denied (prevents delete+recreate bypass)
+    //    - sales: Read-only
+    //    - technician: Read; Update status & warranty fields ONLY
+    //    - importer: DENIED
+    match /machines/{machineId} {
+      allow read: if isRoleOwner() || isGodown() || isSales() || isTechnician();
+
+      allow create: if (isRoleOwner() || isGodown()) &&
+                       createdByMatchesCaller() &&
+                       updatedByMatchesCaller() &&
+                       isValidMachine(request.resource.data);
+
+      allow update: if updatedByMatchesCaller() &&
+                       areImmutableFieldsUnchanged(['createdAt', 'createdBy']) &&
+                       isValidMachine(request.resource.data) &&
+                       (
+                         isRoleOwner() ||
+                         (isGodown() &&
+                          areImmutableFieldsUnchanged(['sellingPricePkr', 'minSellingPricePkr']) &&
+                          onlyFieldsChanged(godownMachineEditableFields())) ||
+                         (isTechnician() &&
+                          areImmutableFieldsUnchanged(['sellingPricePkr', 'minSellingPricePkr']) &&
+                          onlyFieldsChanged(technicianMachineEditableFields()))
+                       );
+
+      // Owner-only delete protects inventory audit trail and prevents
+      // delete-and-recreate bypass of sellingPricePkr immutability.
+      allow delete: if isRoleOwner();
+    }
+
+    // 9. Spare Parts — owner & godown R/W/D; technician Read + quantity adjustment ONLY
+    //    DENIED to importer & sales.
+    match /spareParts/{partId} {
+      allow read: if isRoleOwner() || isGodown() || isTechnician();
+
+      allow create: if (isRoleOwner() || isGodown()) &&
+                       createdByMatchesCaller() &&
+                       updatedByMatchesCaller() &&
+                       isValidSparePart(request.resource.data);
+
+      allow update: if updatedByMatchesCaller() &&
+                       areImmutableFieldsUnchanged(['createdAt', 'createdBy']) &&
+                       isValidSparePart(request.resource.data) &&
+                       (
+                         isRoleOwner() ||
+                         isGodown() ||
+                         (isTechnician() &&
+                          onlyFieldsChanged(['quantity', 'updatedAt', 'updatedBy']))
+                       );
+
+      allow delete: if isRoleOwner() || isGodown();
+    }
+
+    // 10. Customers — owner & sales ONLY (Contains buyer PII)
+    match /customers/{customerId} {
+      allow read: if isRoleOwner() || isSales();
+      allow create: if (isRoleOwner() || isSales()) &&
+                       createdByMatchesCaller() &&
+                       updatedByMatchesCaller() &&
+                       isValidCustomer(request.resource.data);
+      allow update: if (isRoleOwner() || isSales()) &&
+                       updatedByMatchesCaller() &&
+                       areImmutableFieldsUnchanged(['createdAt', 'createdBy']) &&
+                       isValidCustomer(request.resource.data);
+      allow delete: if isRoleOwner() || isSales();
+    }
+
+    // 11. Sales Deals — owner & sales ONLY
+    match /salesDeals/{dealId} {
+      allow read: if isRoleOwner() || isSales();
+      allow create: if (isRoleOwner() || isSales()) &&
+                       createdByMatchesCaller() &&
+                       updatedByMatchesCaller() &&
+                       isValidSalesDeal(request.resource.data);
+      allow update: if (isRoleOwner() || isSales()) &&
+                       updatedByMatchesCaller() &&
+                       areImmutableFieldsUnchanged(['createdAt', 'createdBy']) &&
+                       isValidSalesDeal(request.resource.data);
+      allow delete: if isRoleOwner() || isSales();
+    }
+
+    // 12. Quotations — owner & sales ONLY
+    match /quotations/{quotationId} {
+      allow read: if isRoleOwner() || isSales();
+      allow create: if (isRoleOwner() || isSales()) &&
+                       createdByMatchesCaller() &&
+                       updatedByMatchesCaller() &&
+                       isValidQuotation(request.resource.data);
+      allow update: if (isRoleOwner() || isSales()) &&
+                       updatedByMatchesCaller() &&
+                       areImmutableFieldsUnchanged(['createdAt', 'createdBy']) &&
+                       isValidQuotation(request.resource.data);
+      allow delete: if isRoleOwner() || isSales();
+    }
+
+    // 13. Installations — Read: owner, technician, sales; Write: owner & technician ONLY
+    match /installations/{installationId} {
+      allow read: if isRoleOwner() || isTechnician() || isSales();
+      allow create: if (isRoleOwner() || isTechnician()) &&
+                       createdByMatchesCaller() &&
+                       updatedByMatchesCaller() &&
+                       isValidInstallation(request.resource.data);
+      allow update: if (isRoleOwner() || isTechnician()) &&
+                       updatedByMatchesCaller() &&
+                       areImmutableFieldsUnchanged(['createdAt', 'createdBy']) &&
+                       isValidInstallation(request.resource.data);
+      allow delete: if isRoleOwner() || isTechnician();
+    }
+
+    // 14. Repair Tickets — Read: owner, technician, sales; Write: owner & technician ONLY
+    match /repairTickets/{ticketId} {
+      allow read: if isRoleOwner() || isTechnician() || isSales();
+      allow create: if (isRoleOwner() || isTechnician()) &&
+                       createdByMatchesCaller() &&
+                       updatedByMatchesCaller() &&
+                       isValidRepairTicket(request.resource.data);
+      allow update: if (isRoleOwner() || isTechnician()) &&
+                       updatedByMatchesCaller() &&
+                       areImmutableFieldsUnchanged(['createdAt', 'createdBy']) &&
+                       isValidRepairTicket(request.resource.data);
+      allow delete: if isRoleOwner() || isTechnician();
+    }
+
+    // 15. Operating Expenses — STRICTLY owner ONLY
+    //     DENIED to importer, godown, sales, and technician.
+    match /expenses/{expenseId} {
+      allow read: if isRoleOwner();
+      allow create: if isRoleOwner() &&
+                       createdByMatchesCaller() &&
+                       updatedByMatchesCaller() &&
+                       isValidExpense(request.resource.data);
+      allow update: if isRoleOwner() &&
+                       updatedByMatchesCaller() &&
+                       areImmutableFieldsUnchanged(['createdAt', 'createdBy']) &&
+                       isValidExpense(request.resource.data);
+      allow delete: if isRoleOwner();
+    }
+
+    // 16a. Exchange Rates Setting — owner & importer R/C/U; owner-only Delete
+    match /settings/exchangeRates {
+      allow read: if isRoleOwner() || isImporter();
+      allow create, update: if (isRoleOwner() || isImporter()) &&
+                               updatedByMatchesCaller() &&
+                               isValidExchangeRates(request.resource.data);
+      allow delete: if isRoleOwner();
+    }
+
+    // 16b. All Other Settings — STRICTLY owner ONLY (non-overlapping with exchangeRates)
+    match /settings/{settingId} {
+      allow read: if settingId != 'exchangeRates' && isRoleOwner();
+      allow create, update: if settingId != 'exchangeRates' &&
+                               isRoleOwner() &&
+                               updatedByMatchesCaller() &&
+                               isValidGenericSetting(request.resource.data);
+      allow delete: if settingId != 'exchangeRates' && isRoleOwner();
+    }
+
+    // ===============================================================
+    // Explicit Default Deny Catch-All (Blocks Unspecified Paths & Subcollections)
+    // ===============================================================
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

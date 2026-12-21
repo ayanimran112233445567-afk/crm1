@@ -1,0 +1,138 @@
+@import "tailwindcss";
+
+@layer base {
+  body {
+    font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    background-color: #060911;
+    color: #f1f5f9;
+  }
+
+  h1, h2, h3, .font-display {
+    font-family: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif;
+  }
+
+  .font-mono-code {
+    font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+
+  input, select, textarea {
+    color-scheme: dark;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Dubai Executive Obsidian & Brushed Gold Surfaces */
+.dubai-canvas {
+  background:
+    radial-gradient(ellipse 80% 50% at 50% -10%, rgba(212, 175, 55, 0.08), transparent 60%),
+    radial-gradient(ellipse 60% 45% at 95% 15%, rgba(37, 99, 235, 0.10), transparent 55%),
+    #060911;
+}
+
+.dubai-hero {
+  background:
+    radial-gradient(circle at 90% 15%, rgba(212, 175, 55, 0.20), transparent 44%),
+    radial-gradient(circle at 12% 95%, rgba(16, 185, 129, 0.14), transparent 42%),
+    linear-gradient(135deg, #0b1120 0%, #121b30 50%, #090e1a 100%);
+}
+
+.dubai-card {
+  background: linear-gradient(180deg, rgba(17, 24, 42, 0.94) 0%, rgba(11, 16, 30, 0.96) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: 0 12px 32px -12px rgba(0, 0, 0, 0.55);
+}
+
+.dubai-card-gold {
+  background:
+    radial-gradient(circle at 100% 0%, rgba(212, 175, 55, 0.16), transparent 55%),
+    linear-gradient(180deg, rgba(20, 26, 44, 0.96) 0%, rgba(11, 15, 27, 0.98) 100%);
+  border: 1px solid rgba(212, 175, 55, 0.32);
+  box-shadow: 0 16px 40px -14px rgba(0, 0, 0, 0.65);
+}
+
+.dubai-grid-overlay {
+  background-image:
+    linear-gradient(to right, rgba(212, 175, 55, 0.045) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(212, 175, 55, 0.045) 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+
+.gold-gradient-text {
+  background: linear-gradient(135deg, #fde68a 0%, #eab308 50%, #f59e0b 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.btn-gold {
+  background: linear-gradient(135deg, #f5c451 0%, #d99b26 100%);
+  color: #090d16;
+  box-shadow: 0 6px 20px -4px rgba(217, 155, 38, 0.45);
+}
+.btn-gold:hover {
+  background: linear-gradient(135deg, #fcd369 0%, #e5a935 100%);
+}
+
+/* Custom Dark Scrollbar */
+.sidebar-scroll::-webkit-scrollbar {
+  width: 5px;
+}
+.sidebar-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.sidebar-scroll::-webkit-scrollbar-thumb {
+  background: rgba(212, 175, 55, 0.22);
+  border-radius: 999px;
+}
+.sidebar-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(212, 175, 55, 0.42);
+}
+
+/* Luxury Gold Range Slider */
+input[type='range'].ops-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  outline: none;
+}
+input[type='range'].ops-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #fde047 0%, #d97706 100%);
+  border: 3px solid #0b1120;
+  box-shadow: 0 0 0 2px rgba(245, 196, 81, 0.45), 0 4px 12px rgba(0, 0, 0, 0.5);
+  cursor: pointer;
+  transition: transform 0.15s ease;
+}
+input[type='range'].ops-slider::-webkit-slider-thumb:hover {
+  transform: scale(1.12);
+}
+
+/* Dark Input Helper */
+.dubai-input {
+  background-color: #0b1222;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #f8fafc;
+}
+.dubai-input:focus {
+  outline: none;
+  border-color: #eab308;
+  box-shadow: 0 0 0 2px rgba(234, 179, 8, 0.22);
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  body {
+    background: white !important;
+    color: #0f172a !important;
+  }
+}

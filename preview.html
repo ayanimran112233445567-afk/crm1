@@ -1,0 +1,827 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PakMach — Instant Clickable Prototype (Imported Machinery ERP)</title>
+  <style>
+    :root {
+      --bg: #f8fafc; --card: #ffffff; --ink: #0f172a; --muted: #64748b; --line: #e2e8f0;
+      --navy: #020617; --blue: #2563eb; --emerald: #059669; --amber: #d97706; --rose: #e11d48;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--ink); line-height: 1.45; }
+    .app { display: flex; min-height: 100vh; }
+    .sidebar { width: 260px; background: var(--navy); color: #f1f5f9; display: flex; flex-direction: column; justify-content: space-between; padding: 18px 14px; flex-shrink: 0; }
+    .brand { display: flex; align-items: center; gap: 10px; padding-bottom: 16px; border-bottom: 1px solid #1e293b; }
+    .brand-icon { width: 38px; height: 38px; border-radius: 10px; background: var(--blue); display: grid; place-items: center; font-weight: 800; font-size: 18px; }
+    .brand h1 { font-size: 16px; font-weight: 800; }
+    .brand small { color: #94a3b8; font-size: 11px; display: block; }
+    .role-card { margin-top: 14px; background: #0f172a; border: 1px solid #1e293b; border-radius: 12px; padding: 11px; }
+    .role-pill { display: inline-block; font-size: 10px; font-weight: 700; text-transform: uppercase; background: var(--blue); color: #fff; padding: 2px 8px; border-radius: 99px; }
+    .role-card .uname { font-weight: 700; font-size: 13px; margin-top: 6px; }
+    .role-card .uemail { font-size: 11px; color: #94a3b8; }
+    nav { margin-top: 14px; display: flex; flex-direction: column; gap: 4px; }
+    .nav-btn { display: flex; align-items: center; justify-content: space-between; width: 100%; border: 0; background: transparent; color: #cbd5e1; padding: 10px 12px; border-radius: 10px; cursor: pointer; font-size: 13px; font-weight: 600; text-align: left; }
+    .nav-btn:hover { background: #0f172a; color: #fff; }
+    .nav-btn.active { background: var(--blue); color: #fff; }
+    .nav-btn span.part { font-size: 10px; opacity: 0.7; }
+    .side-foot { border-top: 1px solid #1e293b; padding-top: 12px; font-size: 11px; color: #94a3b8; }
+    .main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+    .topbar { background: #fff; border-bottom: 1px solid var(--line); padding: 12px 24px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; position: sticky; top: 0; z-index: 20; }
+    .role-switch { display: flex; align-items: center; gap: 8px; background: #f1f5f9; border: 1px solid #cbd5e1; border-radius: 10px; padding: 6px 10px; font-size: 13px; font-weight: 700; }
+    .role-switch select { border: 0; background: transparent; font-weight: 700; font-size: 13px; color: var(--ink); outline: none; cursor: pointer; }
+    .content { max-width: 1220px; width: 100%; margin: 0 auto; padding: 22px 24px 64px; }
+    .lock-banner { background: #fffbeb; border: 1px solid #fde68a; color: #78350f; border-radius: 12px; padding: 11px 15px; font-size: 13px; margin-bottom: 18px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
+    .rate-bar { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; font-size: 12px; margin-bottom: 18px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+    .rate-bar input { width: 72px; padding: 4px 6px; border: 1px solid #cbd5e1; border-radius: 6px; font-weight: 700; }
+    .page-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 18px; }
+    .page-head h2 { font-size: 22px; font-weight: 800; letter-spacing: -0.02em; }
+    .page-head p { font-size: 13px; color: var(--muted); margin-top: 2px; }
+    .grid { display: grid; gap: 16px; }
+    .g-2 { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
+    .g-3 { grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+    .g-4 { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+    .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 18px; box-shadow: 0 1px 2px rgba(15,23,42,0.03); }
+    .card.dark { background: #0f172a; color: #fff; border-color: #1e293b; }
+    .kpi-label { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+    .dark .kpi-label { color: #94a3b8; }
+    .kpi-val { font-size: 24px; font-weight: 800; margin-top: 4px; font-variant-numeric: tabular-nums; }
+    .kpi-sub { font-size: 12px; color: var(--muted); margin-top: 2px; font-variant-numeric: tabular-nums; }
+    .dark .kpi-sub { color: #cbd5e1; }
+    .badge { display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px; border-radius: 99px; font-size: 11px; font-weight: 700; }
+    .b-green { background: #ecfdf5; color: #047857; border: 1px solid #a7f3d0; }
+    .b-blue { background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; }
+    .b-amber { background: #fffbeb; color: #b45309; border: 1px solid #fde68a; }
+    .b-rose { background: #fff1f2; color: #be123c; border: 1px solid #fecdd3; }
+    .b-slate { background: #f1f5f9; color: #334155; border: 1px solid #e2e8f0; }
+    .btn { border: 0; border-radius: 10px; padding: 9px 14px; font-size: 12px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; text-decoration: none; }
+    .btn-primary { background: var(--blue); color: #fff; }
+    .btn-dark { background: #0f172a; color: #fff; }
+    .btn-green { background: var(--emerald); color: #fff; }
+    .btn-rose { background: var(--rose); color: #fff; }
+    .btn-outline { background: #fff; color: #334155; border: 1px solid #cbd5e1; }
+    .tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; border-bottom: 1px solid var(--line); padding-bottom: 12px; }
+    .tab-btn { border: 1px solid var(--line); background: #fff; color: #475569; padding: 8px 14px; border-radius: 10px; font-size: 13px; font-weight: 700; cursor: pointer; }
+    .tab-btn.active { background: #0f172a; color: #fff; border-color: #0f172a; }
+    .field { margin-bottom: 10px; }
+    .field label { display: block; font-size: 11px; font-weight: 700; color: #475569; margin-bottom: 4px; }
+    .field input, .field select, .field textarea { width: 100%; border: 1px solid #cbd5e1; border-radius: 10px; padding: 8px 10px; font-size: 13px; font-family: inherit; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th { text-align: left; font-size: 11px; text-transform: uppercase; color: var(--muted); background: #f8fafc; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+    td { padding: 11px 12px; border-bottom: 1px solid #f1f5f9; }
+    .mono { font-family: Consolas, monospace; font-size: 12px; }
+    .bar-bg { height: 10px; background: #e2e8f0; border-radius: 99px; overflow: hidden; margin-top: 5px; }
+    .bar-fill { height: 100%; border-radius: 99px; }
+    .stages { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 12px; }
+    .stage-box { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; font-size: 11px; background: #f8fafc; color: #94a3b8; }
+    .stage-box.done { background: #ecfdf5; border-color: #a7f3d0; color: #065f46; font-weight: 700; }
+    .stage-box.curr { background: #eff6ff; border-color: #3b82f6; color: #1e3a8a; font-weight: 800; }
+    .toast { position: fixed; right: 18px; bottom: 18px; background: #0f172a; color: #fff; padding: 11px 16px; border-radius: 12px; font-size: 13px; font-weight: 600; box-shadow: 0 10px 25px rgba(0,0,0,0.2); z-index: 60; display: none; }
+    .modal-bg { position: fixed; inset: 0; background: rgba(2,6,23,0.6); display: grid; place-items: center; padding: 16px; z-index: 50; }
+    .modal { background: #fff; border-radius: 16px; padding: 20px; width: 100%; max-width: 460px; box-shadow: 0 20px 50px rgba(0,0,0,0.25); }
+    canvas.sig { width: 100%; height: 150px; border: 2px dashed #cbd5e1; border-radius: 12px; background: #fff; cursor: crosshair; touch-action: none; }
+    @media (max-width: 860px) {
+      .app { flex-direction: column; }
+      .sidebar { width: 100%; padding: 12px; }
+      nav { flex-direction: row; overflow-x: auto; }
+      .nav-btn { white-space: nowrap; width: auto; }
+      .stages { grid-template-columns: repeat(2, 1fr); }
+    }
+    @media print { .no-print { display: none !important; } }
+  </style>
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar no-print">
+    <div>
+      <div class="brand">
+        <div class="brand-icon">⚙</div>
+        <div>
+          <h1>PakMach ERP</h1>
+          <small>Al-Rehman Machinery PK</small>
+        </div>
+      </div>
+      <div class="role-card" id="sidebarRoleCard"></div>
+      <nav id="sidebarNav"></nav>
+    </div>
+    <div class="side-foot">
+      <div>☁ Cloud Backup: <strong style="color:#34d399">Active (Daily)</strong></div>
+      <div style="margin-top:4px">Firebase Auth + Firestore Rules Ready</div>
+    </div>
+  </aside>
+
+  <div class="main">
+    <header class="topbar no-print">
+      <div style="font-size:13px; color:#475569;">
+        <strong>Instant Clickable Prototype</strong> — Switch roles to test the Privacy Lock →
+      </div>
+      <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+        <div class="role-switch">
+          <span>Active Login:</span>
+          <select id="roleSelect"></select>
+        </div>
+        <button class="btn btn-outline" onclick="resetDemo()">↺ Reset Demo</button>
+      </div>
+    </header>
+
+    <div class="content">
+      <div id="lockBanner"></div>
+      <div id="rateBar"></div>
+      <div id="pageRoot"></div>
+    </div>
+  </div>
+</div>
+
+<div id="modalHost"></div>
+<div class="toast" id="toast"></div>
+
+<script>
+const ROLES = {
+  owner: {
+    title: 'Boss / Owner', local: 'Malik', name: 'Haji Imran Ashraf', email: 'owner@alrehmanmachinery.pk',
+    lock: '', modules: ['dashboard','buying','shipping','godown','sales','service','expenses'],
+    seeCost: true, seeForeign: true, seeSales: true
+  },
+  importer: {
+    title: 'Import Person', local: 'Purchaser / Importer', name: 'Salman Qureshi', email: 'imports@alrehmanmachinery.pk',
+    lock: 'Cannot see domestic selling prices, sales CRM, or owner net profit.',
+    modules: ['buying','shipping','godown'], seeCost: true, seeForeign: true, seeSales: false
+  },
+  godown: {
+    title: 'Godown Person', local: 'Store Keeper', name: 'Muhammad Rashid', email: 'godown@alrehmanmachinery.pk',
+    lock: 'Foreign purchase costs and company profit margins are strictly hidden.',
+    modules: ['godown','shipping'], seeCost: false, seeForeign: false, seeSales: false
+  },
+  sales: {
+    title: 'Sales Person', local: 'Seller', name: 'Usman Tariq', email: 'sales@alrehmanmachinery.pk',
+    lock: 'STRICT PRIVACY LOCK: Original buying price from abroad, landed cost & profit margin are hidden.',
+    modules: ['sales','godown','service'], seeCost: false, seeForeign: false, seeSales: true
+  },
+  technician: {
+    title: 'Mechanic / Engineer', local: 'Technician', name: 'Ustad Tariq Mehmood', email: 'service@alrehmanmachinery.pk',
+    lock: 'Commercial buying costs, selling prices & financial ledgers are hidden.',
+    modules: ['service','godown'], seeCost: false, seeForeign: false, seeSales: false
+  }
+};
+
+const NAV = [
+  { id:'dashboard', label:'Owner Dashboard', part:'Part 6' },
+  { id:'buying', label:'Foreign Buying', part:'Part 1' },
+  { id:'shipping', label:'Shipping & Real Cost', part:'Part 2' },
+  { id:'godown', label:'Godown & QR Stickers', part:'Part 3' },
+  { id:'sales', label:'Sales CRM & Quotes', part:'Part 4' },
+  { id:'service', label:'Setup & Warranty', part:'Part 5' },
+  { id:'expenses', label:'Daily Expense Book', part:'Part 6' },
+];
+
+function initialData() {
+  return {
+    rates: { USD: 278.5, CNY: 38.6, EUR: 302.0 },
+    suppliers: [
+      { id:'s1', name:'Jinan Bodor CNC Machinery Co., Ltd.', country:'China', city:'Jinan', contact:'Mr. Wei Chen', wa:'8613853198821', bank:'Bank of China (SWIFT: BKCHCNBJ500)', catalog:'Fiber Laser 3kW, CNC Press Brake' },
+      { id:'s2', name:'Keller Hydraulik & Pressen GmbH', country:'Germany', city:'Stuttgart', contact:'Frau Hannah Weber', wa:'491729940219', bank:'Deutsche Bank Stuttgart (DEUTDEDBSTG)', catalog:'Screw Compressors, Hydraulic Shears' },
+      { id:'s3', name:'Anadolu Makina Sanayi A.S.', country:'Turkey', city:'Konya', contact:'Mehmet Yilmaz', wa:'905324418890', bank:'Turkiye Is Bankasi (ISBKTRISXXX)', catalog:'Auto Pouch Packaging Line, Chillers' },
+      { id:'s4', name:'Osaka Seiki Precision Works', country:'Japan', city:'Osaka', contact:'Kenji Takahashi', wa:'819044127720', bank:'MUFG Bank Osaka (BOTKJPJT)', catalog:'220T Servo Injection Molding' }
+    ],
+    pos: [
+      { id:'po1', no:'PO-2026-081', supplier:'Jinan Bodor CNC', country:'China', model:'Bodor F3015 Fiber Laser Cutter (3kW)', qty:2, unit:18500, cur:'USD', paid:37000, ready:'2026-11-01', status:'Shipped' },
+      { id:'po2', no:'PO-2026-084', supplier:'Anadolu Makina', country:'Turkey', model:'Anadolu PackPro 420 Packaging Line', qty:3, unit:6800, cur:'USD', paid:20400, ready:'2026-11-24', status:'Shipped' },
+      { id:'po3', no:'PO-2026-089', supplier:'Jinan Bodor CNC', country:'China', model:'WC67K Hydraulic Press Brake 160T', qty:2, unit:92000, cur:'CNY', paid:55200, ready:'2026-12-18', status:'In Production' },
+      { id:'po4', no:'PO-2026-092', supplier:'Keller Hydraulik', country:'Germany', model:'Keller AirMax 30HP Screw Compressor', qty:4, unit:4200, cur:'EUR', paid:5000, ready:'2026-12-28', status:'Ordered' }
+    ],
+    shipments: [
+      { id:'sh1', container:'MSCU-842190-4', po:'PO-2026-081', model:'Bodor F3015 Fiber Laser Cutter (3kW)', qty:2, vessel:'MSC KARACHI EXPRESS', port:'Karachi Port (KICT)', stage:3, unitForeign:18500, cur:'USD', freight:540000, customs:1380000, agent:165000, truck:195000, unloaded:true },
+      { id:'sh2', container:'CMAU-519032-7', po:'PO-2026-084', model:'Anadolu PackPro 420 Packaging Line', qty:3, vessel:'CMA CGM INDUS', port:'Karachi Port (KICT)', stage:2, unitForeign:6800, cur:'USD', freight:420000, customs:890000, agent:120000, truck:145000, unloaded:false },
+      { id:'sh3', container:'COSU-774018-2', po:'PO-2026-089', model:'WC67K Hydraulic Press Brake 160T', qty:2, vessel:'COSCO ARABIA', port:'Port Qasim', stage:0, unitForeign:92000, cur:'CNY', freight:490000, customs:940000, agent:135000, truck:175000, unloaded:false }
+    ],
+    docs: [
+      { id:'d1', container:'MSCU-842190-4', type:'Supplier Invoice', name:'Bodor_Commercial_Invoice_081.pdf', date:'2026-11-03' },
+      { id:'d2', container:'MSCU-842190-4', type:'Bill of Lading', name:'MSC_BL_8421904_Karachi.pdf', date:'2026-11-05' },
+      { id:'d3', container:'MSCU-842190-4', type:'Customs GD Paper', name:'WeBOC_GD_KICT_Cleared.pdf', date:'2026-11-24' },
+      { id:'d4', container:'CMAU-519032-7', type:'Packing List', name:'Anadolu_PackingList_519032.pdf', date:'2026-11-26' }
+    ],
+    machines: [
+      { id:'m1', serial:'PKM-2026-FL-001', model:'Bodor F3015 Fiber Laser Cutter (3kW)', origin:'China', container:'MSCU-842190-4', loc:'Sundar Godown — Row A, Bay 01', status:'Ready in Godown', cost:6292250, sell:7450000, customer:'', wStart:'', wEnd:'' },
+      { id:'m2', serial:'PKM-2026-FL-002', model:'Bodor F3015 Fiber Laser Cutter (3kW)', origin:'China', container:'MSCU-842190-4', loc:'Dispatched to Faisalabad', status:'On the Way to Customer', cost:6292250, sell:7500000, customer:'Chenab Metal Works', wStart:'', wEnd:'' },
+      { id:'m3', serial:'PKM-2026-PK-014', model:'Anadolu PackPro 420 Packaging Line', origin:'Turkey', container:'MSCU-610291-1', loc:'Sundar Godown — Row B, Bay 04', status:'Ready in Godown', cost:2410000, sell:2950000, customer:'', wStart:'', wEnd:'' },
+      { id:'m4', serial:'PKM-2026-IM-009', model:'Osaka Seiki 220T Injection Molding', origin:'Japan', container:'NYKU-339104-8', loc:'Sundar Godown — Row A, Bay 03', status:'Booked', cost:7850000, sell:9200000, customer:'Gujranwala PolyPlast', wStart:'', wEnd:'' },
+      { id:'m5', serial:'PKM-2026-PB-005', model:'WC67K Hydraulic Press Brake 160T', origin:'China', container:'COSU-441092-3', loc:'Customer Site — Sialkot', status:'Installed at Factory', cost:4420000, sell:5350000, customer:'Sialkot Surgical & Steel', wStart:'2026-12-01', wEnd:'2027-12-01' },
+      { id:'m6', serial:'PKM-2025-AC-021', model:'Keller AirMax 30HP Screw Compressor', origin:'Germany', container:'HLXU-118021-6', loc:'Customer Site — Lahore', status:'Under Repair', cost:1640000, sell:2150000, customer:'Ravi Textile Mills', wStart:'2025-08-15', wEnd:'2026-08-15' }
+    ],
+    parts: [
+      { id:'p1', sku:'PRT-LAS-NOZ15', name:'Fiber Laser Copper Nozzle (1.5mm)', qty:4, min:10, shelf:'Rack S1-B4', price:2800 },
+      { id:'p2', sku:'PRT-LAS-LENS', name:'Protective Quartz Laser Lens', qty:3, min:8, shelf:'Rack S1-B5', price:4500 },
+      { id:'p3', sku:'PRT-HYD-SEAL', name:'Hydraulic Main Cylinder Seal Kit', qty:14, min:5, shelf:'Rack S2-B1', price:18500 },
+      { id:'p4', sku:'PRT-CMP-FLT', name:'German Air-Oil Separator Filter', qty:2, min:6, shelf:'Rack S3-B2', price:22000 }
+    ],
+    deals: [
+      { id:'dl1', customer:'Chaudhry Aslam', company:'Sialkot Surgical & Steel', city:'Sialkot', wa:'923006112840', model:'WC67K Hydraulic Press Brake 160T', unitId:'m5', stage:3, price:5350000, paid:3750000, nextDue:'2026-12-12', plan:'Monthly Installments' },
+      { id:'dl2', customer:'Mian Farooq Ahmed', company:'Chenab Metal Works', city:'Faisalabad', wa:'923217665410', model:'Bodor F3015 Fiber Laser Cutter (3kW)', unitId:'m2', stage:3, price:7500000, paid:5250000, nextDue:'2026-12-08', plan:'Advance + Delivery' },
+      { id:'dl3', customer:'Sheikh Kamran', company:'Gujranwala PolyPlast', city:'Gujranwala', wa:'923338129450', model:'Osaka Seiki 220T Injection Molding', unitId:'m4', stage:2, price:9200000, paid:1000000, nextDue:'2026-12-15', plan:'Advance + Delivery' },
+      { id:'dl4', customer:'Saeed Ur Rehman', company:'Karachi Spice & Foods', city:'Karachi', wa:'923012294011', model:'Anadolu PackPro 420 Packaging Line', unitId:'', stage:1, price:2950000, paid:0, nextDue:'—', plan:'Full Cash' },
+      { id:'dl5', customer:'Bilal Mahmood', company:'Multan Agro Works', city:'Multan', wa:'923067410228', model:'Keller AirMax 30HP Screw Compressor', unitId:'', stage:0, price:2150000, paid:0, nextDue:'—', plan:'Full Cash' }
+    ],
+    tickets: [
+      { id:'t1', no:'REP-2026-041', serial:'PKM-2026-PB-005', model:'WC67K Hydraulic Press Brake 160T', company:'Sialkot Surgical & Steel', issue:'Back-gauge limit switch warning on 8mm bend.', tech:'Ustad Tariq', status:'Technician Dispatched', free:true, fee:0 },
+      { id:'t2', no:'REP-2026-042', serial:'PKM-2025-AC-021', model:'Keller AirMax 30HP Screw Compressor', company:'Ravi Textile Mills', issue:'High oil temp alarm; separator filter clogged.', tech:'Bilal Ahmed', status:'Open', free:false, fee:32000 }
+    ],
+    expenses: [
+      { id:'e1', date:'2026-12-01', cat:'Office & Godown Rent', desc:'Sundar Godown & Showroom Monthly Rent', amt:280000 },
+      { id:'e2', date:'2026-12-02', cat:'Staff Salaries', desc:'Monthly Staff Salaries (5 Team Roles)', amt:465000 },
+      { id:'e3', date:'2026-12-05', cat:'Electricity & Utilities', desc:'LESCO Industrial 3-Phase Electricity Bill', amt:84500 },
+      { id:'e4', date:'2026-12-07', cat:'Mechanic Petrol', desc:'Sialkot Service Van Diesel & Allowance', amt:18500 }
+    ]
+  };
+}
+
+let state = JSON.parse(localStorage.getItem('pakmach_preview_v1') || 'null') || initialData();
+let role = 'owner';
+let page = 'dashboard';
+let subTab = { buying:'orders', shipping:'tracking', godown:'machines', sales:'pipeline', service:'setup' };
+let calc = { cur:'USD', foreign:1800, qty:1, freight:28000, customs:48000, agent:12000, truck:12000 };
+let quoteDealId = 'dl3';
+
+function save() { localStorage.setItem('pakmach_preview_v1', JSON.stringify(state)); }
+function toast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = '✓ ' + msg;
+  t.style.display = 'block';
+  clearTimeout(window._tt);
+  window._tt = setTimeout(() => t.style.display = 'none', 2800);
+}
+function pkr(n) { return (n < 0 ? '-Rs. ' : 'Rs. ') + Math.abs(Math.round(n)).toLocaleString('en-PK'); }
+function lakh(n) {
+  const a = Math.abs(n), s = n < 0 ? '-' : '';
+  if (a >= 10000000) return s + (a/10000000).toFixed(2) + ' Crore';
+  if (a >= 100000) return s + (a/100000).toFixed(2) + ' Lakh';
+  return pkr(n);
+}
+function fcur(n, c) { return (c==='USD'?'$':c==='CNY'?'¥':'€') + Number(n).toLocaleString('en-US'); }
+function daysLeft(dateStr) {
+  if (!dateStr) return -1;
+  return Math.ceil((new Date(dateStr) - new Date()) / 86400000);
+}
+
+function resetDemo() {
+  localStorage.removeItem('pakmach_preview_v1');
+  state = initialData();
+  render();
+  toast('Sample Pakistani machinery data reset!');
+}
+
+function renderShell() {
+  const r = ROLES[role];
+  if (!r.modules.includes(page)) page = r.modules[0];
+
+  const sel = document.getElementById('roleSelect');
+  sel.innerHTML = Object.entries(ROLES).map(([k, v]) =>
+    `<option value="${k}" ${k===role?'selected':''}>${v.title} (${v.local})</option>`
+  ).join('');
+  sel.onchange = e => { role = e.target.value; render(); toast('Switched login to ' + ROLES[role].title); };
+
+  document.getElementById('sidebarRoleCard').innerHTML = `
+    <span class="role-pill">${r.title}</span>
+    <div class="uname">${r.name}</div>
+    <div class="uemail">${r.email}</div>`;
+
+  document.getElementById('sidebarNav').innerHTML = NAV.filter(n => r.modules.includes(n.id)).map(n => `
+    <button class="nav-btn ${page===n.id?'active':''}" onclick="page='${n.id}';render()">
+      <span>${n.label}</span><span class="part">${n.part}</span>
+    </button>`).join('');
+
+  document.getElementById('lockBanner').innerHTML = r.lock ? `
+    <div class="lock-banner no-print">
+      <div>🔒 <strong>Privacy Lock Active (${r.title}):</strong> ${r.lock}</div>
+      <span class="badge b-green">Firestore Rules Enforced</span>
+    </div>` : '';
+
+  document.getElementById('rateBar').innerHTML = r.seeForeign ? `
+    <div class="rate-bar no-print">
+      <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
+        <strong>💱 Live Auto-Conversion Rates:</strong>
+        <span>$1 USD = Rs. <input type="number" step="0.5" value="${state.rates.USD}" onchange="state.rates.USD=+this.value;save();render();toast('USD rate updated')"></span>
+        <span>¥1 CNY = Rs. <input type="number" step="0.1" value="${state.rates.CNY}" onchange="state.rates.CNY=+this.value;save();render();toast('CNY rate updated')"></span>
+        <span>€1 EUR = Rs. <input type="number" step="0.5" value="${state.rates.EUR}" onchange="state.rates.EUR=+this.value;save();render();toast('EUR rate updated')"></span>
+      </div>
+      <span style="color:#64748b">Changes recalculate all foreign orders &amp; landed cost instantly</span>
+    </div>` : '';
+}
+
+function renderDashboard() {
+  const godown = state.machines.filter(m => m.status==='Ready in Godown' || m.status==='Booked');
+  const godownVal = godown.reduce((s,m)=>s+m.cost, 0);
+  const transit = state.shipments.filter(s => !s.unloaded);
+  const transitQty = transit.reduce((s,x)=>s+x.qty, 0);
+  const marketCredit = state.deals.reduce((s,d)=>s+Math.max(0, d.price - d.paid), 0);
+  const closed = state.deals.filter(d => d.stage===3);
+  const revenue = closed.reduce((s,d)=>s+d.price, 0);
+  const soldCost = closed.reduce((s,d)=>s + (state.machines.find(m=>m.id===d.unitId)?.cost || Math.round(d.price*0.8)), 0);
+  const expTotal = state.expenses.reduce((s,e)=>s+e.amt, 0);
+  const netProfit = revenue - soldCost - expTotal;
+  const lowParts = state.parts.filter(p => p.qty <= p.min).length;
+
+  return `
+    <div class="page-head">
+      <div><h2>Boss / Owner Dashboard (Malik View)</h2><p>Part 6 — Your 4 Big Business Numbers at a glance with automatic profit math.</p></div>
+      <button class="btn btn-dark" onclick="page='expenses';render()">📒 Open Daily Expense Book</button>
+    </div>
+    <div class="grid g-4" style="margin-bottom:18px">
+      <div class="card" style="cursor:pointer" onclick="page='godown';render()">
+        <div class="kpi-label">1. In Godown Right Now</div>
+        <div class="kpi-val">${godown.length} Machines</div>
+        <div class="kpi-sub" style="color:#1d4ed8;font-weight:700">Value: ${lakh(godownVal)}</div>
+        <div class="kpi-sub">${pkr(godownVal)}</div>
+      </div>
+      <div class="card" style="cursor:pointer" onclick="page='shipping';render()">
+        <div class="kpi-label">2. On Ship / Port Customs</div>
+        <div class="kpi-val">${transitQty} Machines</div>
+        <div class="kpi-sub" style="color:#b45309;font-weight:700">${transit.length} Active Containers</div>
+      </div>
+      <div class="card" style="cursor:pointer" onclick="page='sales';render()">
+        <div class="kpi-label">3. Market Credit (Balance Due)</div>
+        <div class="kpi-val" style="color:var(--rose)">${lakh(marketCredit)}</div>
+        <div class="kpi-sub">${pkr(marketCredit)} pending</div>
+      </div>
+      <div class="card dark">
+        <div class="kpi-label">4. Exact Net Profit This Month</div>
+        <div class="kpi-val" style="color:#34d399">${lakh(netProfit)}</div>
+        <div class="kpi-sub">${pkr(netProfit)}</div>
+        <div class="kpi-sub">Sales − Real Cost − Office Ledger</div>
+      </div>
+    </div>
+    <div class="grid g-2">
+      <div class="card">
+        <h3 style="font-size:15px;margin-bottom:12px">Monthly Profit Math (Zero Manual Calculation)</h3>
+        <div style="font-size:13px;display:flex;flex-direction:column;gap:12px">
+          <div><div style="display:flex;justify-content:space-between"><span>Finalized Sales Revenue (${closed.length} deals)</span><strong style="color:#1d4ed8">${pkr(revenue)}</strong></div><div class="bar-bg"><div class="bar-fill" style="width:100%;background:#2563eb"></div></div></div>
+          <div><div style="display:flex;justify-content:space-between"><span>Minus: Real Landed Machine Cost</span><strong>- ${pkr(soldCost)}</strong></div><div class="bar-bg"><div class="bar-fill" style="width:${Math.round(soldCost/Math.max(1,revenue)*100)}%;background:#64748b"></div></div></div>
+          <div><div style="display:flex;justify-content:space-between"><span>Minus: Office &amp; Daily Expenses</span><strong style="color:var(--rose)">- ${pkr(expTotal)}</strong></div><div class="bar-bg"><div class="bar-fill" style="width:${Math.max(5,Math.round(expTotal/Math.max(1,revenue)*100))}%;background:#e11d48"></div></div></div>
+          <div style="background:#ecfdf5;border:1px solid #a7f3d0;padding:12px;border-radius:10px;display:flex;justify-content:space-between;align-items:center">
+            <strong style="color:#065f46">= Your Exact Clean Net Profit</strong>
+            <strong style="font-size:18px;color:#047857">${pkr(netProfit)} (${lakh(netProfit)})</strong>
+          </div>
+        </div>
+      </div>
+      <div class="card">
+        <h3 style="font-size:15px;margin-bottom:12px">Attention Needed Today</h3>
+        <div style="display:flex;flex-direction:column;gap:10px">
+          <button class="btn btn-outline" style="justify-content:space-between;padding:12px;background:#fff1f2;border-color:#fecdd3;color:#9f1239" onclick="page='godown';subTab.godown='parts';render()"><span>⚠ ${lowParts} Spare Parts Running Low</span><span>View →</span></button>
+          <button class="btn btn-outline" style="justify-content:space-between;padding:12px;background:#fffbeb;border-color:#fde68a;color:#92400e" onclick="page='service';subTab.service='repairs';render()"><span>🔧 ${state.tickets.filter(t=>t.status!=='Resolved').length} Open Repair Tickets</span><span>View →</span></button>
+          <button class="btn btn-outline" style="justify-content:space-between;padding:12px;background:#eff6ff;border-color:#bfdbfe;color:#1e40af" onclick="page='shipping';render()"><span>🚢 ${transit.length} Containers In Transit / At Port</span><span>Track →</span></button>
+        </div>
+      </div>
+    </div>`;
+}
+
+function renderBuying() {
+  const t = subTab.buying;
+  let body = '';
+  if (t === 'orders') {
+    body = `<div class="grid">${state.pos.map(po => {
+      const totF = po.unit * po.qty;
+      const totPkr = Math.round(totF * state.rates[po.cur]);
+      const pct = Math.min(100, Math.round(po.paid / totF * 100));
+      return `<div class="card">
+        <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px">
+          <div>
+            <span class="badge b-slate mono">${po.no}</span>
+            <span class="badge b-blue">${po.country}</span>
+            <span class="badge ${po.status==='Shipped'?'b-green':'b-amber'}">${po.status}</span>
+            <h3 style="margin-top:8px;font-size:16px">${po.model}</h3>
+            <p style="font-size:12px;color:#64748b">Factory: <strong>${po.supplier}</strong> • Ready to Ship: ${po.ready}</p>
+          </div>
+          <div style="text-align:right">
+            <div style="font-size:11px;color:#64748b">${po.qty} pcs × ${fcur(po.unit,po.cur)}</div>
+            <div style="font-size:19px;font-weight:800">${fcur(totF,po.cur)}</div>
+            <div style="font-size:13px;font-weight:700;color:#1d4ed8">≈ ${pkr(totPkr)} (${lakh(totPkr)})</div>
+          </div>
+        </div>
+        <div style="margin-top:12px;font-size:12px">
+          <div style="display:flex;justify-content:space-between"><span>Overseas Paid (Token/TT/LC): <strong>${fcur(po.paid,po.cur)}</strong> / ${fcur(totF,po.cur)}</span><strong>${pct}%</strong></div>
+          <div class="bar-bg"><div class="bar-fill" style="width:${pct}%;background:${pct>=100?'#059669':'#2563eb'}"></div></div>
+        </div>
+      </div>`;
+    }).join('')}</div>`;
+  } else {
+    body = `<div class="grid g-2">${state.suppliers.map(s => `
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:start">
+          <div><span class="badge b-slate">${s.country} — ${s.city}</span><h3 style="margin-top:6px;font-size:15px">${s.name}</h3><p style="font-size:12px;color:#64748b">Contact: ${s.contact}</p></div>
+          <a class="btn btn-green" target="_blank" href="https://wa.me/${s.wa}">WhatsApp</a>
+        </div>
+        <div style="margin-top:10px;background:#f8fafc;padding:10px;border-radius:10px;font-size:12px">
+          <div>🏦 <strong>${s.bank}</strong></div>
+          <div style="margin-top:4px;color:#475569">Machines: ${s.catalog}</div>
+        </div>
+      </div>`).join('')}</div>`;
+  }
+  return `
+    <div class="page-head"><div><h2>Foreign Buying &amp; Suppliers</h2><p>Part 1 — Foreign factories, Purchase Orders in USD/Yuan/EUR &amp; overseas payments.</p></div></div>
+    <div class="tabs">
+      <button class="tab-btn ${t==='orders'?'active':''}" onclick="subTab.buying='orders';render()">Order List (${state.pos.length})</button>
+      <button class="tab-btn ${t==='suppliers'?'active':''}" onclick="subTab.buying='suppliers';render()">Foreign Supplier Directory (${state.suppliers.length})</button>
+    </div>${body}`;
+}
+
+function advanceShip(id) {
+  const s = state.shipments.find(x => x.id === id);
+  if (s && s.stage < 3) { s.stage++; save(); render(); toast('Shipment moved to next port stage!'); }
+}
+function unloadShip(id) {
+  const s = state.shipments.find(x => x.id === id);
+  if (!s || s.unloaded) return;
+  const base = Math.round(s.unitForeign * s.qty * state.rates[s.cur]);
+  const per = Math.round((base + s.freight + s.customs + s.agent + s.truck) / s.qty);
+  for (let i = 0; i < s.qty; i++) {
+    state.machines.unshift({
+      id: 'm' + Date.now() + i,
+      serial: `PKM-2026-${s.container.slice(0,2)}-${String(state.machines.length+10+i).padStart(3,'0')}`,
+      model: s.model, origin: s.cur==='CNY'?'China':'Import', container: s.container,
+      loc: 'Sundar Godown — Receiving Bay', status: 'Ready in Godown',
+      cost: per, sell: Math.round(per * 1.22), customer:'', wStart:'', wEnd:''
+    });
+  }
+  s.unloaded = true; save(); render();
+  toast(`Unloaded ${s.qty} machines into Godown & generated QR stickers!`);
+}
+
+function renderShipping() {
+  const r = ROLES[role];
+  const t = subTab.shipping;
+  const stages = ['On the Way', 'Reached Port', 'Customs Checking', 'Cleared'];
+  let body = '';
+
+  if (t === 'tracking') {
+    body = `<div class="grid">${state.shipments.map(s => {
+      const base = Math.round(s.unitForeign * s.qty * state.rates[s.cur]);
+      const extra = s.freight + s.customs + s.agent + s.truck;
+      const perUnit = Math.round((base + extra) / s.qty);
+      return `<div class="card">
+        <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px">
+          <div>
+            <span class="badge b-slate mono">🚢 ${s.container}</span>
+            <span class="badge b-blue">${s.port}</span>
+            <h3 style="margin-top:8px;font-size:16px">${s.model} (×${s.qty})</h3>
+            <p style="font-size:12px;color:#64748b">Vessel: ${s.vessel} • PO: ${s.po}</p>
+          </div>
+          <div>
+            ${s.stage < 3 ? `<button class="btn btn-primary" onclick="advanceShip('${s.id}')">Move to "${stages[s.stage+1]}" →</button>` :
+              (!s.unloaded ? `<button class="btn btn-green" onclick="unloadShip('${s.id}')">📦 Unload to Godown &amp; Generate QR</button>` : `<span class="badge b-green">✓ Unloaded to Godown</span>`)}
+          </div>
+        </div>
+        <div class="stages">${stages.map((st,i)=>`<div class="stage-box ${i===s.stage?'curr':i<s.stage?'done':''}">Step ${i+1}<br>${st}</div>`).join('')}</div>
+        ${r.seeCost ? `<div style="margin-top:12px;background:#f8fafc;border-radius:10px;padding:10px;display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;font-size:12px">
+          <div><span style="color:#64748b">Foreign Cost</span><br><strong>${lakh(base)}</strong></div>
+          <div><span style="color:#64748b">Freight</span><br><strong>${pkr(s.freight)}</strong></div>
+          <div><span style="color:#64748b">Customs &amp; Tax</span><br><strong>${pkr(s.customs)}</strong></div>
+          <div><span style="color:#64748b">Agent + Truck</span><br><strong>${pkr(s.agent+s.truck)}</strong></div>
+          <div style="background:#0f172a;color:#fff;padding:6px 10px;border-radius:8px"><span style="color:#94a3b8;font-size:10px">Real Cost / Machine</span><br><strong style="color:#34d399">${lakh(perUnit)}</strong></div>
+        </div>` : `<div style="margin-top:12px;background:#fffbeb;padding:9px;border-radius:8px;font-size:12px;color:#92400e">🔒 Landed cost breakdown hidden for ${r.title}.</div>`}
+      </div>`;
+    }).join('')}</div>`;
+  } else if (t === 'calculator' && r.seeCost) {
+    const base = Math.round(calc.foreign * calc.qty * state.rates[calc.cur]);
+    const extra = calc.freight + calc.customs + calc.agent + calc.truck;
+    const per = Math.round((base + extra) / Math.max(1, calc.qty));
+    body = `<div class="grid g-2">
+      <div class="card">
+        <h3 style="font-size:16px;margin-bottom:12px">Automatic Real Cost Calculator (PKR)</h3>
+        <div class="grid g-2">
+          <div class="field"><label>Currency</label><select onchange="calc.cur=this.value;render()"><option ${calc.cur==='USD'?'selected':''} value="USD">USD ($)</option><option ${calc.cur==='CNY'?'selected':''} value="CNY">CNY (¥)</option><option ${calc.cur==='EUR'?'selected':''} value="EUR">EUR (€)</option></select></div>
+          <div class="field"><label>Price Abroad (${calc.cur} / unit)</label><input type="number" value="${calc.foreign}" oninput="calc.foreign=+this.value;render()"></div>
+          <div class="field"><label>Quantity</label><input type="number" min="1" value="${calc.qty}" oninput="calc.qty=Math.max(1,+this.value);render()"></div>
+          <div class="field"><label>Ship / Air Freight (PKR)</label><input type="number" value="${calc.freight}" oninput="calc.freight=+this.value;render()"></div>
+          <div class="field"><label>Port Customs Duty &amp; Tax (PKR)</label><input type="number" value="${calc.customs}" oninput="calc.customs=+this.value;render()"></div>
+          <div class="field"><label>Clearing Agent &amp; Labor (PKR)</label><input type="number" value="${calc.agent}" oninput="calc.agent=+this.value;render()"></div>
+          <div class="field"><label>Local Truck Rent to Godown (PKR)</label><input type="number" value="${calc.truck}" oninput="calc.truck=+this.value;render()"></div>
+        </div>
+      </div>
+      <div class="card dark">
+        <span class="badge b-green">EXACT LANDED COST</span>
+        <div class="kpi-label" style="margin-top:14px">Final Real Cost Per Machine</div>
+        <div class="kpi-val" style="font-size:34px;color:#34d399">${lakh(per)}</div>
+        <div class="kpi-sub">${pkr(per)} per unit</div>
+        <div style="margin-top:16px;border-top:1px solid #1e293b;padding-top:12px;font-size:13px;display:flex;flex-direction:column;gap:6px">
+          <div style="display:flex;justify-content:space-between"><span>Foreign Buying (PKR)</span><strong>${pkr(base)}</strong></div>
+          <div style="display:flex;justify-content:space-between"><span>Freight + Customs + Agent + Truck</span><strong>${pkr(extra)}</strong></div>
+          <div style="display:flex;justify-content:space-between;border-top:1px solid #334155;padding-top:8px"><span>Total Container (${calc.qty} pcs)</span><strong>${pkr(base+extra)}</strong></div>
+        </div>
+        <div style="margin-top:16px;background:rgba(255,255,255,0.08);padding:12px;border-radius:10px;font-size:12px">
+          💡 Sell above <strong>${lakh(per)}</strong> to make a profit. At 20% margin, quote <strong>${lakh(Math.round(per*1.2))}</strong>.
+        </div>
+      </div>
+    </div>`;
+  } else {
+    body = `<div class="card"><table><thead><tr><th>File Name</th><th>Document Type</th><th>Container</th><th>Uploaded</th></tr></thead><tbody>
+      ${state.docs.map(d=>`<tr><td><strong>📄 ${d.name}</strong></td><td><span class="badge b-blue">${d.type}</span></td><td class="mono">${d.container}</td><td>${d.date}</td></tr>`).join('')}
+    </tbody></table></div>`;
+  }
+
+  return `
+    <div class="page-head"><div><h2>Shipping, Port Customs &amp; Real Cost Calculator</h2><p>Part 2 — Track ships through 4 port stages, store papers, and calculate exact PKR cost.</p></div></div>
+    <div class="tabs">
+      <button class="tab-btn ${t==='tracking'?'active':''}" onclick="subTab.shipping='tracking';render()">Port Tracking (${state.shipments.length})</button>
+      ${r.seeCost ? `<button class="tab-btn ${t==='calculator'?'active':''}" onclick="subTab.shipping='calculator';render()">🧮 Real Machine Cost Calculator</button>` : ''}
+      <button class="tab-btn ${t==='vault'?'active':''}" onclick="subTab.shipping='vault';render()">📁 Document Vault (${state.docs.length})</button>
+    </div>${body}`;
+}
+
+function openQrModal(id) {
+  const m = state.machines.find(x => x.id === id);
+  const r = ROLES[role];
+  document.getElementById('modalHost').innerHTML = `
+    <div class="modal-bg" onclick="if(event.target===this)this.remove()">
+      <div class="modal">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+          <strong>📱 Mobile QR Sticker Scan Result</strong>
+          <button class="btn btn-outline" onclick="document.getElementById('modalHost').innerHTML=''">✕</button>
+        </div>
+        <div style="border:2px dashed #cbd5e1;background:#f8fafc;border-radius:12px;padding:14px;display:flex;gap:14px;align-items:center">
+          <div style="width:76px;height:76px;background:repeating-linear-gradient(45deg,#0f172a 0 4px,#fff 4px 8px);border:4px solid #fff;box-shadow:0 0 0 1px #cbd5e1;border-radius:8px;flex-shrink:0"></div>
+          <div><div class="mono" style="font-weight:800;font-size:15px">${m.serial}</div><div style="font-size:12px;font-weight:700">${m.model}</div><div style="font-size:11px;color:#64748b">Container: ${m.container}</div></div>
+        </div>
+        <div style="margin-top:12px;font-size:13px;display:flex;flex-direction:column;gap:8px">
+          <div style="display:flex;justify-content:space-between"><span>Status</span><strong>${m.status}</strong></div>
+          <div style="display:flex;justify-content:space-between"><span>Location</span><strong>${m.loc}</strong></div>
+          <div style="display:flex;justify-content:space-between"><span>Real Landed Cost</span>${r.seeCost?`<strong style="color:#047857">${pkr(m.cost)} (${lakh(m.cost)})</strong>`:`<span class="badge b-amber">🔒 Locked for ${r.title}</span>`}</div>
+        </div>
+      </div>
+    </div>`;
+}
+
+function renderGodown() {
+  const r = ROLES[role];
+  const t = subTab.godown;
+  const low = state.parts.filter(p => p.qty <= p.min);
+  const statuses = ['Ready in Godown','Booked','On the Way to Customer','Installed at Factory','Under Repair'];
+  let body = '';
+
+  if (t === 'machines') {
+    body = `<div class="grid g-3">${state.machines.map(m => `
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <span class="badge ${m.status==='Ready in Godown'?'b-green':m.status==='Under Repair'?'b-rose':'b-blue'}">${m.status}</span>
+          <button class="btn btn-outline" style="padding:4px 8px;font-size:11px" onclick="openQrModal('${m.id}')">📱 Scan QR</button>
+        </div>
+        <div class="mono" style="margin-top:10px;color:#1d4ed8;font-weight:700">${m.serial}</div>
+        <h3 style="font-size:15px;margin-top:2px">${m.model}</h3>
+        <div style="font-size:12px;color:#64748b;margin-top:6px">📍 ${m.loc}</div>
+        <div style="margin-top:10px;display:grid;grid-template-columns:1fr 1fr;gap:8px;font-size:12px">
+          ${r.seeCost ? `<div style="border:1px solid var(--line);border-radius:8px;padding:7px"><span style="color:#64748b;font-size:10px">Real Cost</span><br><strong>${lakh(m.cost)}</strong></div>`
+            : `<div style="background:#fffbeb;border:1px solid #fde68a;border-radius:8px;padding:7px;color:#92400e;font-weight:700">🔒 Cost Hidden</div>`}
+          ${r.seeSales ? `<div style="background:#eff6ff;border:1px solid #bfdbfe;border-radius:8px;padding:7px"><span style="color:#1d4ed8;font-size:10px">Selling Rate</span><br><strong>${lakh(m.sell)}</strong></div>`
+            : `<div style="background:#f1f5f9;border-radius:8px;padding:7px;color:#64748b;font-weight:700">🔒 Rate Locked</div>`}
+        </div>
+        ${(role==='owner'||role==='godown') ? `<div style="margin-top:10px"><select style="width:100%;padding:6px;border-radius:8px;border:1px solid #cbd5e1;font-size:12px" onchange="state.machines.find(x=>x.id==='${m.id}').status=this.value;save();render();toast('Machine status updated!')">${statuses.map(st=>`<option ${m.status===st?'selected':''}>${st}</option>`).join('')}</select></div>` : ''}
+      </div>`).join('')}</div>`;
+  } else {
+    body = `<div class="card"><table><thead><tr><th>Spare Part</th><th>Shelf</th><th>Stock</th><th>Adjust</th></tr></thead><tbody>
+      ${state.parts.map(p => `<tr style="${p.qty<=p.min?'background:#fff1f2':''}">
+        <td><strong>${p.name}</strong><div class="mono" style="color:#64748b">${p.sku}</div></td>
+        <td>${p.shelf}</td>
+        <td><span class="badge ${p.qty<=p.min?'b-rose':'b-green'}">${p.qty<=p.min?'⚠ ':''}${p.qty} pcs</span> <small style="color:#64748b">(min ${p.min})</small></td>
+        <td>
+          <button class="btn btn-outline" style="padding:4px 10px" onclick="state.parts.find(x=>x.id==='${p.id}').qty=Math.max(0,state.parts.find(x=>x.id==='${p.id}').qty-1);save();render()">−</button>
+          <button class="btn btn-dark" style="padding:4px 10px" onclick="state.parts.find(x=>x.id==='${p.id}').qty++;save();render()">+</button>
+        </td>
+      </tr>`).join('')}
+    </tbody></table></div>`;
+  }
+
+  return `
+    <div class="page-head"><div><h2>Godown Stock, QR Stickers &amp; Spare Parts</h2><p>Part 3 — Unique sticker tracking, machine status board &amp; low-stock alerts.</p></div></div>
+    ${low.length ? `<div style="background:#fff1f2;border:1px solid #fecdd3;color:#9f1239;padding:11px 14px;border-radius:12px;margin-bottom:14px;font-size:13px">⚠ <strong>Low Spare Parts Alert:</strong> ${low.length} part(s) below minimum stock!</div>` : ''}
+    <div class="tabs">
+      <button class="tab-btn ${t==='machines'?'active':''}" onclick="subTab.godown='machines';render()">Machine Status Board (${state.machines.length})</button>
+      <button class="tab-btn ${t==='parts'?'active':''}" onclick="subTab.godown='parts';render()">Spare Parts (${state.parts.length})</button>
+    </div>${body}`;
+}
+
+function renderSales() {
+  const t = subTab.sales;
+  const stages = ['New Call / Inquiry', 'Meeting / Demo', 'Rate Sheet Sent', 'Final Deal Done'];
+  let body = '';
+
+  if (t === 'pipeline') {
+    body = `<div class="grid g-4">${stages.map((st, idx) => `
+      <div class="card" style="background:#f1f5f9">
+        <div style="font-size:12px;font-weight:800;text-transform:uppercase;margin-bottom:10px">${st}</div>
+        <div style="display:flex;flex-direction:column;gap:10px">
+          ${state.deals.filter(d=>d.stage===idx).map(d=>`
+            <div class="card" style="padding:12px">
+              <strong>${d.company}</strong>
+              <div style="font-size:12px;color:#64748b">${d.customer} • ${d.city}</div>
+              <div style="font-size:12px;background:#f8fafc;padding:6px;border-radius:6px;margin-top:6px;font-weight:600">${d.model}</div>
+              <div style="margin-top:8px;display:flex;justify-content:space-between;align-items:center">
+                <strong style="color:#1d4ed8">${lakh(d.price)}</strong>
+                <div style="display:flex;gap:4px">
+                  <button class="btn btn-outline" style="padding:4px 8px;font-size:11px" onclick="quoteDealId='${d.id}';subTab.sales='ratesheet';render()">Quote</button>
+                  ${idx<3?`<button class="btn btn-dark" style="padding:4px 8px;font-size:11px" onclick="state.deals.find(x=>x.id==='${d.id}').stage++;save();render();toast('Deal moved forward!')">Next →</button>`:''}
+                </div>
+              </div>
+            </div>`).join('')}
+        </div>
+      </div>`).join('')}</div>`;
+  } else if (t === 'ratesheet') {
+    const d = state.deals.find(x=>x.id===quoteDealId) || state.deals[0];
+    const waText = encodeURIComponent(`*OFFICIAL RATE SHEET — AL-REHMAN MACHINERY*\nDear ${d.customer} (${d.company}),\nMachine: ${d.model}\nFinal Price: ${pkr(d.price)} (${lakh(d.price)})\nWarranty: 1 Year Official Service Warranty\nFree Installation & Training Included!`);
+    body = `<div class="grid g-2">
+      <div class="card no-print">
+        <h3 style="margin-bottom:12px">1-Click Rate Sheet Controls</h3>
+        <div class="field"><label>Select Customer</label><select onchange="quoteDealId=this.value;render()">${state.deals.map(x=>`<option value="${x.id}" ${x.id===d.id?'selected':''}>${x.company} — ${x.model}</option>`).join('')}</select></div>
+        <div style="display:flex;flex-direction:column;gap:8px;margin-top:14px">
+          <a class="btn btn-green" style="justify-content:center;padding:12px" target="_blank" href="https://wa.me/${d.wa}?text=${waText}">💬 Send Rate Sheet on WhatsApp</a>
+          <button class="btn btn-dark" style="justify-content:center;padding:12px" onclick="window.print()">🖨 Print / Save PDF Rate Sheet</button>
+        </div>
+      </div>
+      <div class="card" style="border:2px solid #0f172a">
+        <div style="display:flex;justify-content:space-between;border-bottom:2px solid #0f172a;padding-bottom:12px">
+          <div><h3 style="font-size:18px">AL-REHMAN INDUSTRIAL MACHINERY</h3><small style="color:#64748b">Sundar Industrial Estate, Lahore</small></div>
+          <span class="badge b-blue">OFFICIAL RATE SHEET</span>
+        </div>
+        <div style="margin-top:14px;font-size:13px">
+          <div><strong>Prepared For:</strong> ${d.company} (Attn: ${d.customer}, ${d.city})</div>
+          <div style="margin-top:8px;background:#f8fafc;padding:12px;border-radius:10px">
+            <div style="font-size:16px;font-weight:800">${d.model}</div>
+            <div style="color:#047857;font-weight:700;margin-top:4px">✓ 1-Year On-Site Warranty + Free Technician Setup</div>
+          </div>
+          <div style="margin-top:14px;display:flex;justify-content:space-between;font-size:18px;font-weight:800">
+            <span>Final Rate (PKR):</span><span style="color:#1d4ed8">${pkr(d.price)} (${lakh(d.price)})</span>
+          </div>
+        </div>
+      </div>
+    </div>`;
+  } else {
+    body = `<div class="grid">${state.deals.filter(d=>d.stage>=2).map(d=>{
+      const due = Math.max(0, d.price - d.paid);
+      const pct = Math.min(100, Math.round(d.paid/d.price*100));
+      const remUrl = `https://wa.me/${d.wa}?text=${encodeURIComponent('Assalam-o-Alaikum '+d.customer+' sahib, friendly payment reminder from Al-Rehman Machinery: Pending balance '+pkr(due)+' due on '+d.nextDue)}`;
+      return `<div class="card">
+        <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px">
+          <div><strong>${d.company}</strong> (${d.customer})<div style="font-size:12px;color:#64748b">${d.model} • ${d.plan} • Next Due: ${d.nextDue}</div></div>
+          <div style="text-align:right"><div>Paid ${lakh(d.paid)} / ${lakh(d.price)}</div><strong style="color:${due>0?'var(--rose)':'var(--emerald)'}">Pending: ${pkr(due)}</strong></div>
+        </div>
+        <div class="bar-bg" style="margin:10px 0"><div class="bar-fill" style="width:${pct}%;background:#059669"></div></div>
+        ${due>0 ? `<div style="display:flex;gap:8px;flex-wrap:wrap">
+          <a class="btn btn-outline" target="_blank" href="${remUrl}">🔔 Send WhatsApp Reminder</a>
+          <button class="btn btn-green" onclick="state.deals.find(x=>x.id==='${d.id}').paid+=Math.min(500000,${due});save();render();toast('Recorded Rs. 5 Lakh installment payment!')">+ Record Rs. 5 Lakh Payment</button>
+        </div>` : '<span class="badge b-green">✓ Fully Paid</span>'}
+      </div>`;
+    }).join('')}</div>`;
+  }
+
+  return `
+    <div class="page-head"><div><h2>Sales CRM, Rate Sheets &amp; Installments</h2><p>Part 4 — Buyer pipeline, 1-click WhatsApp quotes &amp; installment reminders.</p></div></div>
+    <div class="tabs">
+      <button class="tab-btn ${t==='pipeline'?'active':''}" onclick="subTab.sales='pipeline';render()">Customer Pipeline</button>
+      <button class="tab-btn ${t==='ratesheet'?'active':''}" onclick="subTab.sales='ratesheet';render()">📄 1-Click Rate Sheet</button>
+      <button class="tab-btn ${t==='installments'?'active':''}" onclick="subTab.sales='installments';render()">💳 Installment Tracker</button>
+    </div>${body}`;
+}
+
+function initSigPad() {
+  const c = document.getElementById('sigPad');
+  if (!c) return;
+  const ctx = c.getContext('2d');
+  let down = false;
+  const pos = e => { const r = c.getBoundingClientRect(); return { x:(e.clientX-r.left)*c.width/r.width, y:(e.clientY-r.top)*c.height/r.height }; };
+  c.onpointerdown = e => { down = true; c.setPointerCapture(e.pointerId); const p = pos(e); ctx.beginPath(); ctx.moveTo(p.x,p.y); ctx.lineWidth=2.5; ctx.strokeStyle='#0f172a'; };
+  c.onpointermove = e => { if(!down) return; const p = pos(e); ctx.lineTo(p.x,p.y); ctx.stroke(); };
+  c.onpointerup = () => down = false;
+}
+
+function submitSignOff() {
+  const mid = document.getElementById('setupMachine').value;
+  const months = +document.getElementById('setupWarranty').value;
+  const m = state.machines.find(x => x.id === mid);
+  if (!m) return;
+  const now = new Date();
+  const exp = new Date(now); exp.setMonth(exp.getMonth() + months);
+  m.status = 'Installed at Factory';
+  m.wStart = now.toISOString().split('T')[0];
+  m.wEnd = exp.toISOString().split('T')[0];
+  save();
+  subTab.service = 'warranty';
+  render();
+  toast(`Setup Signed Off! ${months}-Month Warranty Timer started for ${m.serial}`);
+}
+
+function renderService() {
+  const t = subTab.service;
+  let body = '';
+  if (t === 'setup') {
+    body = `<div class="grid g-2">
+      <div class="card">
+        <h3 style="margin-bottom:10px">Technician Setup Checklist</h3>
+        <div class="field"><label>Select Machine Sticker</label><select id="setupMachine">${state.machines.map(m=>`<option value="${m.id}">${m.serial} — ${m.model} (${m.status})</option>`).join('')}</select></div>
+        <div class="field"><label>Warranty Countdown</label><select id="setupWarranty"><option value="12">1 Year (12 Months)</option><option value="24">2 Years (24 Months)</option></select></div>
+        <div style="display:flex;flex-direction:column;gap:8px;font-size:13px;margin-top:10px">
+          <label><input type="checkbox" checked> 1. Machine unpacked &amp; leveled</label>
+          <label><input type="checkbox" checked> 2. 3-Phase 380V wiring &amp; earthing verified</label>
+          <label><input type="checkbox" checked> 3. Calibration &amp; test run completed</label>
+          <label><input type="checkbox" checked> 4. Operator trained on daily use</label>
+        </div>
+      </div>
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+          <h3>Customer Digital Signature</h3>
+          <button class="btn btn-outline" onclick="const c=document.getElementById('sigPad');c.getContext('2d').clearRect(0,0,c.width,c.height)">Clear</button>
+        </div>
+        <p style="font-size:12px;color:#64748b;margin-bottom:8px">Draw customer signature below with mouse or finger:</p>
+        <canvas id="sigPad" class="sig" width="420" height="160"></canvas>
+        <button class="btn btn-green" style="width:100%;justify-content:center;padding:12px;margin-top:12px" onclick="submitSignOff()">✓ Complete Sign-Off &amp; Start Warranty Timer</button>
+      </div>
+    </div>`;
+  } else if (t === 'warranty') {
+    body = `<div class="grid g-2">${state.machines.filter(m=>m.wStart).map(m=>{
+      const dl = daysLeft(m.wEnd);
+      const act = dl > 0;
+      return `<div class="card">
+        <div style="display:flex;justify-content:space-between"><span class="badge b-slate mono">${m.serial}</span><span class="badge ${act?'b-green':'b-rose'}">${act?'ACTIVE WARRANTY':'EXPIRED'}</span></div>
+        <h3 style="margin-top:8px;font-size:15px">${m.model}</h3>
+        <div style="font-size:12px;color:#64748b">Customer: ${m.customer || 'Factory Buyer'}</div>
+        <div style="margin-top:10px;background:#f8fafc;padding:10px;border-radius:10px;font-size:12px">
+          <div>Setup Date: <strong>${m.wStart}</strong> → Ends: <strong>${m.wEnd}</strong></div>
+          <div style="margin-top:4px;font-weight:800;color:${act?'#047857':'#be123c'}">${act ? dl + ' Days Remaining' : 'Warranty Expired'}</div>
+        </div>
+      </div>`;
+    }).join('')}</div>`;
+  } else {
+    body = `<div class="grid">${state.tickets.map(tk=>`
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px">
+          <div>
+            <span class="badge b-slate mono">${tk.no}</span>
+            <span class="badge b-blue mono">${tk.serial}</span>
+            <span class="badge ${tk.free?'b-green':'b-amber'}">${tk.free ? '✓ FREE — Under Warranty' : '💰 PAID Repair ('+pkr(tk.fee)+')'}</span>
+            <h3 style="margin-top:8px;font-size:15px">${tk.model} — ${tk.company}</h3>
+            <p style="font-size:13px;color:#334155;margin-top:4px">${tk.issue}</p>
+            <div style="font-size:12px;color:#64748b;margin-top:4px">Mechanic: <strong>${tk.tech}</strong></div>
+          </div>
+          <div>
+            <select style="padding:7px;border-radius:8px;border:1px solid #cbd5e1;font-size:12px;font-weight:700" onchange="state.tickets.find(x=>x.id==='${tk.id}').status=this.value;save();render();toast('Repair ticket updated!')">
+              ${['Open','Technician Dispatched','Resolved'].map(s=>`<option ${tk.status===s?'selected':''}>${s}</option>`).join('')}
+            </select>
+          </div>
+        </div>
+      </div>`).join('')}</div>`;
+  }
+
+  return `
+    <div class="page-head"><div><h2>Machine Setup, Digital Sign-Off &amp; Warranty</h2><p>Part 5 — Factory commissioning checklist, touch signature &amp; warranty countdowns.</p></div></div>
+    <div class="tabs">
+      <button class="tab-btn ${t==='setup'?'active':''}" onclick="subTab.service='setup';render()">✍ Setup &amp; Signature Pad</button>
+      <button class="tab-btn ${t==='warranty'?'active':''}" onclick="subTab.service='warranty';render()">⏱ Automatic Warranty Timers</button>
+      <button class="tab-btn ${t==='repairs'?'active':''}" onclick="subTab.service='repairs';render()">🔧 Repair Tickets (${state.tickets.length})</button>
+    </div>${body}`;
+}
+
+function addExp() {
+  const cat = document.getElementById('expCat').value;
+  const desc = document.getElementById('expDesc').value.trim();
+  const amt = +document.getElementById('expAmt').value;
+  if (!desc || amt <= 0) return;
+  state.expenses.unshift({ id:'e'+Date.now(), date:new Date().toISOString().split('T')[0], cat, desc, amt });
+  save(); render(); toast('Expense added — Owner Net Profit updated!');
+}
+
+function renderExpenses() {
+  const tot = state.expenses.reduce((s,e)=>s+e.amt, 0);
+  return `
+    <div class="page-head">
+      <div><h2>Daily Expense Book (Daily Ledger)</h2><p>Part 6 — Record rent, salaries, electricity &amp; mechanic petrol. Live-linked to Net Profit.</p></div>
+      <div class="badge b-rose" style="font-size:14px;padding:8px 14px">Total: ${pkr(tot)} (${lakh(tot)})</div>
+    </div>
+    <div class="grid g-2">
+      <div class="card">
+        <h3 style="margin-bottom:10px">Write New Daily Expense</h3>
+        <div class="field"><label>Category</label><select id="expCat"><option>Office &amp; Godown Rent</option><option>Staff Salaries</option><option>Electricity &amp; Utilities</option><option>Mechanic Petrol</option><option>Marketing &amp; Misc</option></select></div>
+        <div class="field"><label>Description</label><input id="expDesc" placeholder="e.g. Diesel for delivery truck"></div>
+        <div class="field"><label>Amount (PKR)</label><input id="expAmt" type="number" value="12000"></div>
+        <button class="btn btn-dark" style="width:100%;justify-content:center;padding:11px" onclick="addExp()">+ Save to Daily Ledger</button>
+      </div>
+      <div class="card">
+        <table><thead><tr><th>Date</th><th>Expense</th><th style="text-align:right">PKR</th></tr></thead><tbody>
+          ${state.expenses.map(e=>`<tr><td>${e.date}</td><td><strong>${e.desc}</strong><br><span class="badge b-slate">${e.cat}</span></td><td style="text-align:right;font-weight:800;color:var(--rose)">${pkr(e.amt)}</td></tr>`).join('')}
+        </tbody></table>
+      </div>
+    </div>`;
+}
+
+function render() {
+  renderShell();
+  const root = document.getElementById('pageRoot');
+  if (page === 'dashboard') root.innerHTML = renderDashboard();
+  else if (page === 'buying') root.innerHTML = renderBuying();
+  else if (page === 'shipping') root.innerHTML = renderShipping();
+  else if (page === 'godown') root.innerHTML = renderGodown();
+  else if (page === 'sales') root.innerHTML = renderSales();
+  else if (page === 'service') { root.innerHTML = renderService(); setTimeout(initSigPad, 0); }
+  else if (page === 'expenses') root.innerHTML = renderExpenses();
+}
+
+render();
+</script>
+</body>
+</html>
