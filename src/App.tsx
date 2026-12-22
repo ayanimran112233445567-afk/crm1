@@ -587,32 +587,21 @@ const AppShell: React.FC = () => {
               )}
             </button>
 
-            {/* Universal Back Button — Always Visible Whenever You Navigate Away */}
+            {/* Universal Back Button — Replaces Dashboard Breadcrumb */}
             {canGoBack && (
               <button
                 onClick={goBack}
                 title={`Back to ${backLabel}`}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-white/[0.08] px-3 py-2 text-xs font-extrabold text-white transition hover:border-amber-400 hover:bg-amber-400 hover:text-slate-950"
+                className="back-nav-btn inline-flex items-center gap-1.5 rounded-xl border border-amber-400/50 bg-amber-400/15 px-3.5 py-2 text-xs font-extrabold text-amber-300 shadow-sm transition hover:bg-amber-400 hover:text-slate-950"
               >
                 <ArrowLeft className="h-4 w-4" />
                 <span>Back</span>
               </button>
             )}
 
-            {/* Breadcrumb & Active Screen Title */}
+            {/* Active Screen Title */}
             <div>
               <div className="flex items-center gap-2">
-                {activeModule !== 'dashboard' && profile.allowedModules.includes('dashboard') && (
-                  <>
-                    <button
-                      onClick={() => navigateTo('dashboard')}
-                      className="hidden text-xs font-bold text-slate-400 hover:text-amber-400 sm:inline"
-                    >
-                      Dashboard
-                    </button>
-                    <span className="hidden text-xs text-slate-500 sm:inline">/</span>
-                  </>
-                )}
                 <span className="font-display text-sm font-extrabold text-white sm:text-base">
                   {currentNav?.label ?? 'PakMach Ops'}
                 </span>
@@ -623,7 +612,7 @@ const AppShell: React.FC = () => {
                 )}
               </div>
               <div className="hidden text-[11px] text-slate-400 xl:block">
-                {currentNav?.subtitle} • Al-Rehman Heavy Machinery Executive Suite
+                {currentNav?.subtitle} • {state.company.name}
               </div>
             </div>
           </div>

@@ -214,6 +214,17 @@ html[data-theme='light'] .light-topbar select {
   color: #0f172a !important;
 }
 
+html[data-theme='light'] .light-topbar .back-nav-btn {
+  background-color: #fef3c7 !important;
+  border-color: #d97706 !important;
+  color: #92400e !important;
+}
+
+html[data-theme='light'] .light-topbar .back-nav-btn:hover {
+  background-color: #f59e0b !important;
+  color: #0f172a !important;
+}
+
 html[data-theme='light'] .light-sidebar {
   background-color: #ffffff !important;
   border-color: #e2e8f0 !important;
