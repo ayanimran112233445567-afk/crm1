@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  ArrowLeft,
   ArrowRight,
   Bell,
   BookOpen,
@@ -27,6 +28,7 @@ import {
   X,
 } from 'lucide-react';
 import { AppProvider, useApp } from './context/AppContext';
+import { NavBackProvider } from './context/NavContext';
 import { ROLE_ORDER, ROLE_PROFILES } from './data/roles';
 import { ModuleId, UserRole } from './types';
 import { PrivacyLockBanner } from './components/PrivacyLockBanner';
@@ -149,6 +151,7 @@ const AppShell: React.FC = () => {
 
   const profile = ROLE_PROFILES[currentRole];
   const [activeModule, setActiveModule] = useState<ModuleId>('dashboard');
+  const [navHistory, setNavHistory] = useState<ModuleId[]>([]);
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [cloudModalOpen, setCloudModalOpen] = useState(false);
@@ -157,8 +160,34 @@ const AppShell: React.FC = () => {
   const [searchTerm, setSearchTerm] = useState('');
   const [notifOpen, setNotifOpen] = useState(false);
 
+  const homeModule = profile.allowedModules[0];
+
+  const navigateTo = (target: ModuleId) => {
+    if (target === activeModule) return;
+    setNavHistory((prev) => [...prev.slice(-14), activeModule]);
+    setActiveModule(target);
+  };
+
+  const canGoBack = navHistory.length > 0 || activeModule !== homeModule;
+  const previousModuleId =
+    navHistory.length > 0 ? navHistory[navHistory.length - 1] : homeModule;
+  const backLabel = NAV_ITEMS.find((i) => i.id === previousModuleId)?.label ?? 'Dashboard';
+
+  const goBack = () => {
+    if (navHistory.length > 0) {
+      const prev = navHistory[navHistory.length - 1];
+      setNavHistory((h) => h.slice(0, -1));
+      if (profile.allowedModules.includes(prev)) {
+        setActiveModule(prev);
+        return;
+      }
+    }
+    setActiveModule(homeModule);
+  };
+
   useEffect(() => {
     if (!profile.allowedModules.includes(activeModule)) {
+      setNavHistory([]);
       setActiveModule(profile.allowedModules[0]);
     }
   }, [currentRole, profile.allowedModules, activeModule]);
@@ -351,9 +380,9 @@ const AppShell: React.FC = () => {
   const renderPage = () => {
     switch (activeModule) {
       case 'dashboard':
-        return <OwnerDashboardPage onNavigate={setActiveModule} />;
+        return <OwnerDashboardPage onNavigate={navigateTo} />;
       case 'overview':
-        return <OverviewGuidePage onNavigate={setActiveModule} />;
+        return <OverviewGuidePage onNavigate={navigateTo} />;
       case 'buying':
         return <ForeignBuyingPage />;
       case 'shipping':
@@ -367,7 +396,7 @@ const AppShell: React.FC = () => {
       case 'expenses':
         return <DailyExpensesPage />;
       default:
-        return <OverviewGuidePage onNavigate={setActiveModule} />;
+        return <OverviewGuidePage onNavigate={navigateTo} />;
     }
   };
 
@@ -437,7 +466,7 @@ const AppShell: React.FC = () => {
                         return (
                           <button
                             key={item.id}
-                            onClick={() => setActiveModule(item.id)}
+                            onClick={() => navigateTo(item.id)}
                             className={`group relative flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-left transition ${
                               active
                                 ? 'bg-amber-400/20 text-white ring-1 ring-amber-400/45'
@@ -558,13 +587,25 @@ const AppShell: React.FC = () => {
               )}
             </button>
 
+            {/* Universal Back Button — Always Visible Whenever You Navigate Away */}
+            {canGoBack && (
+              <button
+                onClick={goBack}
+                title={`Back to ${backLabel}`}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-white/[0.08] px-3 py-2 text-xs font-extrabold text-white transition hover:border-amber-400 hover:bg-amber-400 hover:text-slate-950"
+              >
+                <ArrowLeft className="h-4 w-4" />
+                <span>Back</span>
+              </button>
+            )}
+
             {/* Breadcrumb & Active Screen Title */}
             <div>
               <div className="flex items-center gap-2">
                 {activeModule !== 'dashboard' && profile.allowedModules.includes('dashboard') && (
                   <>
                     <button
-                      onClick={() => setActiveModule('dashboard')}
+                      onClick={() => navigateTo('dashboard')}
                       className="hidden text-xs font-bold text-slate-400 hover:text-amber-400 sm:inline"
                     >
                       Dashboard
@@ -660,7 +701,7 @@ const AppShell: React.FC = () => {
                         <button
                           key={n.id}
                           onClick={() => {
-                            setActiveModule(n.module);
+                            navigateTo(n.module);
                             setNotifOpen(false);
                           }}
                           className="flex w-full items-start justify-between gap-2 rounded-xl bg-white/[0.04] p-3 text-left ring-1 ring-white/10 transition hover:bg-amber-400/10"
@@ -720,7 +761,9 @@ const AppShell: React.FC = () => {
         {/* Page Container */}
         <main className="mx-auto w-full max-w-[1400px] flex-1 px-4 py-6 pb-24 sm:px-6 lg:px-8 lg:pb-10">
           <PrivacyLockBanner />
-          {renderPage()}
+          <NavBackProvider value={{ canGoBack, backLabel, goBack }}>
+            {renderPage()}
+          </NavBackProvider>
         </main>
 
         {/* Mobile Bottom Tab Bar */}
@@ -730,7 +773,7 @@ const AppShell: React.FC = () => {
             return (
               <button
                 key={item.id}
-                onClick={() => setActiveModule(item.id)}
+                onClick={() => navigateTo(item.id)}
                 className={`flex flex-col items-center gap-0.5 rounded-xl px-2.5 py-1.5 text-[11px] font-bold transition ${
                   active ? 'bg-amber-400 text-slate-950 shadow-xs' : 'text-slate-400'
                 }`}
@@ -785,7 +828,7 @@ const AppShell: React.FC = () => {
                           <button
                             key={item.id}
                             onClick={() => {
-                              setActiveModule(item.id);
+                              navigateTo(item.id);
                               setMobileMenuOpen(false);
                             }}
                             className={`flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-left text-sm font-bold ${
@@ -870,7 +913,7 @@ const AppShell: React.FC = () => {
                     <button
                       key={i}
                       onClick={() => {
-                        setActiveModule(res.module);
+                        navigateTo(res.module);
                         setSearchOpen(false);
                         setSearchTerm('');
                       }}

@@ -1,6 +1,7 @@
 import React, { useRef, useState } from 'react';
 import {
   AlertCircle,
+  ArrowLeft,
   CheckCircle2,
   ClipboardCheck,
   Eraser,
@@ -201,40 +202,51 @@ export const ServiceWarrantyPage: React.FC = () => {
       />
 
       {/* Tabs */}
-      <div className="mb-5 flex flex-wrap gap-2 border-b border-white/10 pb-3">
-        <button
-          onClick={() => setTab('setup')}
-          className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold transition ${
-            tab === 'setup'
-              ? 'btn-gold'
-              : 'bg-white/[0.04] text-slate-300 ring-1 ring-white/10 hover:bg-white/10'
-          }`}
-        >
-          <ClipboardCheck className="h-4 w-4" />
-          Setup Checklist &amp; Customer Sign-Off
-        </button>
-        <button
-          onClick={() => setTab('warranty')}
-          className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold transition ${
-            tab === 'warranty'
-              ? 'btn-gold'
-              : 'bg-white/[0.04] text-slate-300 ring-1 ring-white/10 hover:bg-white/10'
-          }`}
-        >
-          <Timer className="h-4 w-4" />
-          Automatic Warranty Timers ({machinesWithWarranty.length})
-        </button>
-        <button
-          onClick={() => setTab('repairs')}
-          className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold transition ${
-            tab === 'repairs'
-              ? 'btn-gold'
-              : 'bg-white/[0.04] text-slate-300 ring-1 ring-white/10 hover:bg-white/10'
-          }`}
-        >
-          <Wrench className="h-4 w-4" />
-          Repair Requests ({state.repairTickets.length})
-        </button>
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-3">
+        <div className="flex flex-wrap gap-2">
+          <button
+            onClick={() => setTab('setup')}
+            className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold transition ${
+              tab === 'setup'
+                ? 'btn-gold'
+                : 'bg-white/[0.04] text-slate-300 ring-1 ring-white/10 hover:bg-white/10'
+            }`}
+          >
+            <ClipboardCheck className="h-4 w-4" />
+            Setup Checklist &amp; Customer Sign-Off
+          </button>
+          <button
+            onClick={() => setTab('warranty')}
+            className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold transition ${
+              tab === 'warranty'
+                ? 'btn-gold'
+                : 'bg-white/[0.04] text-slate-300 ring-1 ring-white/10 hover:bg-white/10'
+            }`}
+          >
+            <Timer className="h-4 w-4" />
+            Automatic Warranty Timers ({machinesWithWarranty.length})
+          </button>
+          <button
+            onClick={() => setTab('repairs')}
+            className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold transition ${
+              tab === 'repairs'
+                ? 'btn-gold'
+                : 'bg-white/[0.04] text-slate-300 ring-1 ring-white/10 hover:bg-white/10'
+            }`}
+          >
+            <Wrench className="h-4 w-4" />
+            Repair Requests ({state.repairTickets.length})
+          </button>
+        </div>
+        {tab !== 'setup' && (
+          <button
+            onClick={() => setTab('setup')}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.06] px-3 py-2 text-xs font-bold text-slate-200 hover:bg-amber-400 hover:text-slate-950"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            Back to Setup Checklist
+          </button>
+        )}
       </div>
 
       {/* TAB 1: Setup Checklist & Signature */}

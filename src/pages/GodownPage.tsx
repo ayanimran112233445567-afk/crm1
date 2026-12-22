@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import {
   AlertTriangle,
+  ArrowLeft,
   Lock,
   Minus,
   Package,
@@ -202,34 +203,45 @@ export const GodownPage: React.FC = () => {
       )}
 
       {/* Tabs */}
-      <div className="mb-5 flex flex-wrap gap-2 border-b border-white/10 pb-3">
-        <button
-          onClick={() => setTab('machines')}
-          className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold transition ${
-            tab === 'machines'
-              ? 'btn-gold'
-              : 'bg-white/[0.04] text-slate-300 ring-1 ring-white/10 hover:bg-white/10'
-          }`}
-        >
-          <Package className="h-4 w-4" />
-          Machine Status Board ({state.machines.length})
-        </button>
-        <button
-          onClick={() => setTab('parts')}
-          className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold transition ${
-            tab === 'parts'
-              ? 'btn-gold'
-              : 'bg-white/[0.04] text-slate-300 ring-1 ring-white/10 hover:bg-white/10'
-          }`}
-        >
-          <Wrench className="h-4 w-4" />
-          Spare Parts Inventory ({state.spareParts.length})
-          {lowStockParts.length > 0 && (
-            <span className="rounded-full bg-rose-500 px-2 py-0.5 text-[10px] font-extrabold text-white">
-              {lowStockParts.length} Low
-            </span>
-          )}
-        </button>
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-3">
+        <div className="flex flex-wrap gap-2">
+          <button
+            onClick={() => setTab('machines')}
+            className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold transition ${
+              tab === 'machines'
+                ? 'btn-gold'
+                : 'bg-white/[0.04] text-slate-300 ring-1 ring-white/10 hover:bg-white/10'
+            }`}
+          >
+            <Package className="h-4 w-4" />
+            Machine Status Board ({state.machines.length})
+          </button>
+          <button
+            onClick={() => setTab('parts')}
+            className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold transition ${
+              tab === 'parts'
+                ? 'btn-gold'
+                : 'bg-white/[0.04] text-slate-300 ring-1 ring-white/10 hover:bg-white/10'
+            }`}
+          >
+            <Wrench className="h-4 w-4" />
+            Spare Parts Inventory ({state.spareParts.length})
+            {lowStockParts.length > 0 && (
+              <span className="rounded-full bg-rose-500 px-2 py-0.5 text-[10px] font-extrabold text-white">
+                {lowStockParts.length} Low
+              </span>
+            )}
+          </button>
+        </div>
+        {tab !== 'machines' && (
+          <button
+            onClick={() => setTab('machines')}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.06] px-3 py-2 text-xs font-bold text-slate-200 hover:bg-amber-400 hover:text-slate-950"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            Back to Machine Board
+          </button>
+        )}
       </div>
 
       {/* TAB 1: Machines */}

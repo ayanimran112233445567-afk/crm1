@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import {
+  ArrowLeft,
   Building2,
   ClipboardList,
   Copy,
@@ -263,40 +264,51 @@ export const ForeignBuyingPage: React.FC = () => {
       </div>
 
       {/* Sub-tabs */}
-      <div className="mb-5 flex flex-wrap gap-2 border-b border-white/10 pb-3">
-        <button
-          onClick={() => setTab('orders')}
-          className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold transition ${
-            tab === 'orders'
-              ? 'btn-gold'
-              : 'bg-white/[0.04] text-slate-300 ring-1 ring-white/10 hover:bg-white/10'
-          }`}
-        >
-          <ClipboardList className="h-4 w-4" />
-          Order List (Purchase Orders)
-        </button>
-        <button
-          onClick={() => setTab('suppliers')}
-          className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold transition ${
-            tab === 'suppliers'
-              ? 'btn-gold'
-              : 'bg-white/[0.04] text-slate-300 ring-1 ring-white/10 hover:bg-white/10'
-          }`}
-        >
-          <Globe className="h-4 w-4" />
-          Foreign Supplier Directory ({state.suppliers.length})
-        </button>
-        <button
-          onClick={() => setTab('payments')}
-          className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold transition ${
-            tab === 'payments'
-              ? 'btn-gold'
-              : 'bg-white/[0.04] text-slate-300 ring-1 ring-white/10 hover:bg-white/10'
-          }`}
-        >
-          <CreditCard className="h-4 w-4" />
-          Overseas Payment Tracker ({state.overseasPayments.length})
-        </button>
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-3">
+        <div className="flex flex-wrap gap-2">
+          <button
+            onClick={() => setTab('orders')}
+            className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold transition ${
+              tab === 'orders'
+                ? 'btn-gold'
+                : 'bg-white/[0.04] text-slate-300 ring-1 ring-white/10 hover:bg-white/10'
+            }`}
+          >
+            <ClipboardList className="h-4 w-4" />
+            Order List (Purchase Orders)
+          </button>
+          <button
+            onClick={() => setTab('suppliers')}
+            className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold transition ${
+              tab === 'suppliers'
+                ? 'btn-gold'
+                : 'bg-white/[0.04] text-slate-300 ring-1 ring-white/10 hover:bg-white/10'
+            }`}
+          >
+            <Globe className="h-4 w-4" />
+            Foreign Supplier Directory ({state.suppliers.length})
+          </button>
+          <button
+            onClick={() => setTab('payments')}
+            className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold transition ${
+              tab === 'payments'
+                ? 'btn-gold'
+                : 'bg-white/[0.04] text-slate-300 ring-1 ring-white/10 hover:bg-white/10'
+            }`}
+          >
+            <CreditCard className="h-4 w-4" />
+            Overseas Payment Tracker ({state.overseasPayments.length})
+          </button>
+        </div>
+        {tab !== 'orders' && (
+          <button
+            onClick={() => setTab('orders')}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.06] px-3 py-2 text-xs font-bold text-slate-200 hover:bg-amber-400 hover:text-slate-950"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            Back to Order List
+          </button>
+        )}
       </div>
 
       {/* TAB 1: Purchase Orders */}

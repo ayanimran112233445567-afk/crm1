@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import {
   Anchor,
+  ArrowLeft,
   ArrowRight,
   Calculator,
   CheckCircle2,
@@ -168,44 +169,55 @@ export const ShippingCostPage: React.FC = () => {
       <ExchangeRateBar />
 
       {/* Tabs */}
-      <div className="mb-5 flex flex-wrap gap-2 border-b border-white/10 pb-3">
-        <button
-          onClick={() => setTab('tracking')}
-          className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold transition ${
-            tab === 'tracking'
-              ? 'btn-gold'
-              : 'bg-white/[0.04] text-slate-300 ring-1 ring-white/10 hover:bg-white/10'
-          }`}
-        >
-          <Ship className="h-4 w-4" />
-          Shipment &amp; Port Tracking ({state.shipments.length})
-        </button>
-
-        {profile.canSeeLandedCost && (
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-3">
+        <div className="flex flex-wrap gap-2">
           <button
-            onClick={() => setTab('calculator')}
+            onClick={() => setTab('tracking')}
             className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold transition ${
-              tab === 'calculator'
+              tab === 'tracking'
                 ? 'btn-gold'
                 : 'bg-white/[0.04] text-slate-300 ring-1 ring-white/10 hover:bg-white/10'
             }`}
           >
-            <Calculator className="h-4 w-4" />
-            Real Machine Cost Calculator (PKR)
+            <Ship className="h-4 w-4" />
+            Shipment &amp; Port Tracking ({state.shipments.length})
+          </button>
+
+          {profile.canSeeLandedCost && (
+            <button
+              onClick={() => setTab('calculator')}
+              className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold transition ${
+                tab === 'calculator'
+                  ? 'btn-gold'
+                  : 'bg-white/[0.04] text-slate-300 ring-1 ring-white/10 hover:bg-white/10'
+              }`}
+            >
+              <Calculator className="h-4 w-4" />
+              Real Machine Cost Calculator (PKR)
+            </button>
+          )}
+
+          <button
+            onClick={() => setTab('vault')}
+            className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold transition ${
+              tab === 'vault'
+                ? 'btn-gold'
+                : 'bg-white/[0.04] text-slate-300 ring-1 ring-white/10 hover:bg-white/10'
+            }`}
+          >
+            <FolderOpen className="h-4 w-4" />
+            Paper Folder / Document Vault ({state.documents.length})
+          </button>
+        </div>
+        {tab !== 'tracking' && (
+          <button
+            onClick={() => setTab('tracking')}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.06] px-3 py-2 text-xs font-bold text-slate-200 hover:bg-amber-400 hover:text-slate-950"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            Back to Port Tracking
           </button>
         )}
-
-        <button
-          onClick={() => setTab('vault')}
-          className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold transition ${
-            tab === 'vault'
-              ? 'btn-gold'
-              : 'bg-white/[0.04] text-slate-300 ring-1 ring-white/10 hover:bg-white/10'
-          }`}
-        >
-          <FolderOpen className="h-4 w-4" />
-          Paper Folder / Document Vault ({state.documents.length})
-        </button>
       </div>
 
       {/* TAB 1: Port Tracking */}

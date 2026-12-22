@@ -1,5 +1,6 @@
 import React from 'react';
 import {
+  ArrowLeft,
   ArrowRight,
   CheckCircle2,
   Cloud,
@@ -18,6 +19,7 @@ import {
 import { useApp } from '../context/AppContext';
 import { ROLE_ORDER, ROLE_PROFILES } from '../data/roles';
 import { ModuleId, UserRole } from '../types';
+import { useNavBack } from '../context/NavContext';
 
 interface Props {
   onNavigate: (mod: ModuleId) => void;
@@ -33,6 +35,7 @@ const ROLE_ICON: Record<UserRole, React.ReactNode> = {
 
 export const OverviewGuidePage: React.FC<Props> = ({ onNavigate }) => {
   const { state, currentRole, setCurrentRole } = useApp();
+  const { canGoBack, backLabel, goBack } = useNavBack();
   const activeProfile = ROLE_PROFILES[currentRole];
 
   const lifecycleSteps: Array<{
@@ -133,6 +136,16 @@ export const OverviewGuidePage: React.FC<Props> = ({ onNavigate }) => {
         <div className="dubai-grid-overlay px-6 py-8 sm:px-8">
           <div className="max-w-3xl">
             <div className="flex flex-wrap items-center gap-2">
+              {canGoBack && (
+                <button
+                  type="button"
+                  onClick={goBack}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-white/12 px-3 py-1 text-[11px] font-extrabold text-white ring-1 ring-white/25 transition hover:bg-amber-400 hover:text-slate-950 hover:ring-amber-400"
+                >
+                  <ArrowLeft className="h-3.5 w-3.5" />
+                  Back to {backLabel}
+                </button>
+              )}
               <span className="rounded-full bg-amber-400/15 px-3 py-1 text-[11px] font-extrabold uppercase tracking-wider text-amber-300 ring-1 ring-amber-400/35">
                 PLATFORM OVERVIEW • COMPLETE BUSINESS BLUEPRINT
               </span>
