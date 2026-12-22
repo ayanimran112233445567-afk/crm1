@@ -75,6 +75,8 @@ export interface PurchaseOrder {
   quantity: number;
   unitPriceForeign: number;
   currency: CurrencyCode;
+  /** Exchange rate locked on order date so future FX updates never shift historical PO cost/profit */
+  lockedExchangeRate: number;
   orderDate: string;
   readyToShipDate: string;
   status: 'Ordered' | 'In Production' | 'Ready to Ship' | 'Shipped';

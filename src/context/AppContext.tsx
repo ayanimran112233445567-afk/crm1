@@ -1,5 +1,4 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
-import { doc, getDoc, setDoc } from 'firebase/firestore';
+import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import {
   AppState,
   AuditLogEntry,
@@ -26,6 +25,18 @@ import {
 import { INITIAL_APP_STATE } from '../data/sampleData';
 import { ROLE_PROFILES } from '../data/roles';
 import { db, isFirebaseConfigured } from '../lib/firebase';
+import {
+  loadRoleScopedFromFirestore,
+  sanitizeStateForRole,
+  syncSplitCollectionsToFirestore,
+} from '../lib/firestoreSplitSync';
+import {
+  type AuthenticatedStaffSession,
+  loadStoredSession,
+  signInStaffWithEmail,
+  signOutStaffSession,
+  subscribeFirebaseAuth,
+} from '../lib/staffAuth';
 import { addMonthsToDate, calculateShipmentLandedCost } from '../utils/format';
 
 const STORAGE_KEY = 'pakmach_erp_prototype_v1';
@@ -35,10 +46,11 @@ interface AppContextValue {
   state: AppState;
   theme: 'dark' | 'light';
   toggleTheme: () => void;
+  session: AuthenticatedStaffSession | null;
+  isAuthenticated: boolean;
   currentRole: UserRole;
-  setCurrentRole: (role: UserRole) => void;
-  showRoleGate: boolean;
-  setShowRoleGate: (show: boolean) => void;
+  signInStaff: (email: string, password: string) => Promise<void>;
+  signOutStaff: () => Promise<void>;
   firebaseStatus: 'demo' | 'connected' | 'syncing';
   toastMessage: string | null;
   notify: (msg: string) => void;
@@ -89,9 +101,15 @@ function loadInitialState(): AppState {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<AppState>;
+      const rates = parsed.exchangeRates ?? INITIAL_APP_STATE.exchangeRates;
+      const migratedPOs = (parsed.purchaseOrders ?? INITIAL_APP_STATE.purchaseOrders).map((po) => ({
+        ...po,
+        lockedExchangeRate: po.lockedExchangeRate ?? rates[po.currency] ?? 278.5,
+      }));
       return {
         ...INITIAL_APP_STATE,
         ...parsed,
+        purchaseOrders: migratedPOs,
         company: { ...INITIAL_APP_STATE.company, ...(parsed.company ?? {}) },
         auditLogs: parsed.auditLogs ?? INITIAL_APP_STATE.auditLogs,
       };
@@ -103,7 +121,7 @@ function loadInitialState(): AppState {
 }
 
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [state, setState] = useState<AppState>(loadInitialState);
+  const [rawState, setState] = useState<AppState>(loadInitialState);
   const [theme, setTheme] = useState<'dark' | 'light'>(() => {
     try {
       const saved = localStorage.getItem(THEME_KEY);
@@ -112,12 +130,28 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return 'dark';
     }
   });
-  const [currentRole, setCurrentRole] = useState<UserRole>('owner');
-  const [showRoleGate, setShowRoleGate] = useState<boolean>(false);
+  const [session, setSession] = useState<AuthenticatedStaffSession | null>(() =>
+    loadStoredSession()
+  );
+  const currentRole: UserRole = session?.role ?? 'sales';
+  const isAuthenticated = session !== null;
   const [firebaseStatus, setFirebaseStatus] = useState<'demo' | 'connected' | 'syncing'>(
     isFirebaseConfigured ? 'connected' : 'demo'
   );
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  // Strictly redact restricted financial fields in memory for non-authorized roles (F12 DevTools protection)
+  const state = useMemo(
+    () => sanitizeStateForRole(rawState, currentRole),
+    [rawState, currentRole]
+  );
+
+  // Subscribe to real Firebase Auth state + Custom Claims when configured
+  useEffect(() => {
+    return subscribeFirebaseAuth((authSession) => {
+      setSession(authSession);
+    });
+  }, []);
 
   const notify = (msg: string) => setToastMessage(msg);
 
@@ -172,39 +206,44 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   useEffect(() => {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(rawState));
     } catch {
       // ignore storage quota errors
     }
 
-    if (isFirebaseConfigured && db) {
+    if (isFirebaseConfigured && db && session) {
       setFirebaseStatus('syncing');
-      const ref = doc(db, 'settings', 'workspaceSnapshot');
-      setDoc(ref, { ...state, syncedAt: new Date().toISOString() }, { merge: true })
+      syncSplitCollectionsToFirestore(db, rawState, session.role, session.uid)
         .then(() => setFirebaseStatus('connected'))
         .catch(() => setFirebaseStatus('demo'));
     }
-  }, [state]);
+  }, [rawState, session]);
 
   useEffect(() => {
-    if (!isFirebaseConfigured || !db) return;
-    const ref = doc(db, 'settings', 'workspaceSnapshot');
-    getDoc(ref)
-      .then((snap) => {
-        if (snap.exists()) {
-          const data = snap.data() as Partial<AppState>;
-          if (data.machines && data.suppliers) {
-            setState((prev) => ({ ...prev, ...data }));
-          }
+    if (!isFirebaseConfigured || !db || !session) return;
+    loadRoleScopedFromFirestore(db, session.role)
+      .then((scopedData) => {
+        if (scopedData.machines && scopedData.machines.length > 0) {
+          setState((prev) => ({ ...prev, machines: scopedData.machines! }));
         }
       })
       .catch(() => {});
-  }, []);
+  }, [session]);
 
   const updateExchangeRates = (rates: Pick<ExchangeRates, 'USD' | 'CNY' | 'EUR'>) => {
     const stamp = new Date().toLocaleString('en-PK', { dateStyle: 'short', timeStyle: 'short' });
-    setState((prev) => ({ ...prev, exchangeRates: { ...rates, updatedAt: stamp } }));
-    notify(`Exchange rates updated (1 USD = Rs. ${rates.USD}, 1 CNY = Rs. ${rates.CNY})`);
+    setState((prev) => ({
+      ...prev,
+      exchangeRates: { ...rates, updatedAt: stamp },
+      auditLogs: appendAudit(
+        prev,
+        `Updated Today's FX Desk (USD ${rates.USD}, CNY ${rates.CNY}, EUR ${rates.EUR}) — new orders only`,
+        'buying'
+      ),
+    }));
+    notify(
+      `Today's FX updated (USD ${rates.USD}, CNY ${rates.CNY}) — applies to NEW orders only; past POs stay locked.`
+    );
   };
 
   const triggerCloudBackup = () => {
@@ -505,9 +544,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     notify('Expense removed from daily ledger.');
   };
 
-  const handleSetRole = (role: UserRole) => {
-    setCurrentRole(role);
-    notify(`Switched active login to ${ROLE_PROFILES[role].title} (${ROLE_PROFILES[role].userName})`);
+  const signInStaff = async (email: string, password: string) => {
+    const newSession = await signInStaffWithEmail(email, password);
+    setSession(newSession);
+    notify(`Signed in as ${ROLE_PROFILES[newSession.role].title} (${newSession.displayName})`);
+  };
+
+  const signOutStaff = async () => {
+    await signOutStaffSession();
+    setSession(null);
+    notify('Session locked — signed out securely.');
   };
 
   return (
@@ -516,10 +562,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         state,
         theme,
         toggleTheme,
+        session,
+        isAuthenticated,
         currentRole,
-        setCurrentRole: handleSetRole,
-        showRoleGate,
-        setShowRoleGate,
+        signInStaff,
+        signOutStaff,
         firebaseStatus,
         toastMessage,
         notify,

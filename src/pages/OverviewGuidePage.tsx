@@ -1,6 +1,5 @@
 import React from 'react';
 import {
-  ArrowLeft,
   ArrowRight,
   CheckCircle2,
   Cloud,
@@ -9,6 +8,7 @@ import {
   Globe,
   LayoutDashboard,
   Lock,
+  LogOut,
   ShieldCheck,
   Ship,
   Smartphone,
@@ -19,7 +19,6 @@ import {
 import { useApp } from '../context/AppContext';
 import { ROLE_ORDER, ROLE_PROFILES } from '../data/roles';
 import { ModuleId, UserRole } from '../types';
-import { useNavBack } from '../context/NavContext';
 
 interface Props {
   onNavigate: (mod: ModuleId) => void;
@@ -34,8 +33,7 @@ const ROLE_ICON: Record<UserRole, React.ReactNode> = {
 };
 
 export const OverviewGuidePage: React.FC<Props> = ({ onNavigate }) => {
-  const { state, currentRole, setCurrentRole } = useApp();
-  const { canGoBack, backLabel, goBack } = useNavBack();
+  const { state, currentRole, signOutStaff } = useApp();
   const activeProfile = ROLE_PROFILES[currentRole];
 
   const lifecycleSteps: Array<{
@@ -133,19 +131,9 @@ export const OverviewGuidePage: React.FC<Props> = ({ onNavigate }) => {
     <div className="space-y-7">
       {/* Executive Welcome Hero */}
       <section className="overflow-hidden rounded-3xl border border-amber-400/25 dubai-hero text-white shadow-2xl">
-        <div className="dubai-grid-overlay px-6 py-8 sm:px-8">
+        <div className="dubai-grid-overlay px-6 py-6 sm:px-8">
           <div className="max-w-3xl">
             <div className="flex flex-wrap items-center gap-2">
-              {canGoBack && (
-                <button
-                  type="button"
-                  onClick={goBack}
-                  className="inline-flex items-center gap-1.5 rounded-full bg-white/12 px-3 py-1 text-[11px] font-extrabold text-white ring-1 ring-white/25 transition hover:bg-amber-400 hover:text-slate-950 hover:ring-amber-400"
-                >
-                  <ArrowLeft className="h-3.5 w-3.5" />
-                  Back to {backLabel}
-                </button>
-              )}
               <span className="rounded-full bg-amber-400/15 px-3 py-1 text-[11px] font-extrabold uppercase tracking-wider text-amber-300 ring-1 ring-amber-400/35">
                 PLATFORM OVERVIEW • COMPLETE BUSINESS BLUEPRINT
               </span>
@@ -278,21 +266,30 @@ export const OverviewGuidePage: React.FC<Props> = ({ onNavigate }) => {
         </div>
       </section>
 
-      {/* 5 Team Roles Interactive Matrix */}
+      {/* 5 Team Roles Security Matrix */}
       <section className="dubai-card rounded-3xl p-6">
         <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
           <div>
             <span className="text-xs font-extrabold uppercase tracking-wider text-amber-300">
-              5 Role-Based Team Logins &amp; Privacy Lock
+              5 Authenticated Staff Roles &amp; Privacy Lock
             </span>
             <h2 className="font-display text-xl font-extrabold text-white">
-              Who Uses This Software? (Test Any Role in 1 Click)
+              Role-Based Access Control Matrix
             </h2>
           </div>
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 px-3.5 py-1.5 text-xs font-bold text-emerald-300 ring-1 ring-emerald-400/30">
-            <ShieldCheck className="h-4 w-4" />
-            Active: {activeProfile.title} ({activeProfile.localTitle})
-          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 px-3.5 py-1.5 text-xs font-bold text-emerald-300 ring-1 ring-emerald-400/30">
+              <ShieldCheck className="h-4 w-4" />
+              Active: {activeProfile.title} ({activeProfile.localTitle})
+            </span>
+            <button
+              onClick={signOutStaff}
+              className="inline-flex items-center gap-1.5 rounded-full border border-rose-400/30 bg-rose-500/10 px-3.5 py-1.5 text-xs font-bold text-rose-300 transition hover:bg-rose-500 hover:text-white"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+              Sign Out to Switch Account
+            </button>
+          </div>
         </div>
 
         <div className="grid gap-3.5 md:grid-cols-2 lg:grid-cols-5">
@@ -305,7 +302,7 @@ export const OverviewGuidePage: React.FC<Props> = ({ onNavigate }) => {
                 className={`flex flex-col justify-between rounded-2xl border p-4 transition ${
                   isCurrent
                     ? 'border-amber-400/60 bg-amber-400/10 ring-1 ring-amber-400/30'
-                    : 'border-white/10 bg-white/[0.03] hover:border-white/25'
+                    : 'border-white/10 bg-white/[0.03]'
                 }`}
               >
                 <div>
@@ -315,7 +312,7 @@ export const OverviewGuidePage: React.FC<Props> = ({ onNavigate }) => {
                     </div>
                     {isCurrent && (
                       <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500 px-2 py-0.5 text-[10px] font-extrabold text-slate-950">
-                        <CheckCircle2 className="h-3 w-3" /> Active
+                        <CheckCircle2 className="h-3 w-3" /> Signed In
                       </span>
                     )}
                   </div>
@@ -327,18 +324,9 @@ export const OverviewGuidePage: React.FC<Props> = ({ onNavigate }) => {
                 </div>
 
                 <div className="mt-4 border-t border-white/10 pt-3">
-                  <div className="mb-2.5 text-[11px] font-semibold text-amber-200/90">
+                  <div className="text-[11px] font-semibold text-amber-200/90">
                     {p.privacyNote}
                   </div>
-                  <button
-                    onClick={() => setCurrentRole(rId)}
-                    disabled={isCurrent}
-                    className={`w-full rounded-xl py-2 text-xs font-extrabold transition ${
-                      isCurrent ? 'cursor-default bg-white/10 text-slate-400' : 'btn-gold'
-                    }`}
-                  >
-                    {isCurrent ? 'Signed In' : `Switch to ${p.localTitle}`}
-                  </button>
                 </div>
               </div>
             );

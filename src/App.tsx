@@ -22,15 +22,15 @@ import {
   Ship,
   Sun,
   TrendingUp,
-  Users,
+  UserCheck,
   Warehouse,
   Wrench,
   X,
 } from 'lucide-react';
 import { AppProvider, useApp } from './context/AppContext';
 import { NavBackProvider } from './context/NavContext';
-import { ROLE_ORDER, ROLE_PROFILES } from './data/roles';
-import { ModuleId, UserRole } from './types';
+import { ROLE_PROFILES } from './data/roles';
+import { ModuleId } from './types';
 import { PrivacyLockBanner } from './components/PrivacyLockBanner';
 import { RoleLoginScreen } from './components/RoleLoginScreen';
 import { FirebaseConfigModal } from './components/FirebaseConfigModal';
@@ -86,7 +86,7 @@ const NAV_ITEMS: NavEntry[] = [
   {
     id: 'shipping',
     group: 'IMPORT & WAREHOUSE',
-    label: 'Shipping & Real Cost',
+    label: 'Shipping & Port',
     subtitle: 'Port Tracking & Landed Cost',
     shortLabel: 'Port',
     partLabel: 'Part 2',
@@ -95,7 +95,7 @@ const NAV_ITEMS: NavEntry[] = [
   {
     id: 'godown',
     group: 'IMPORT & WAREHOUSE',
-    label: 'Warehouse & QR Stock',
+    label: 'Warehouse & QR',
     subtitle: 'Serial Stickers & Spare Parts',
     shortLabel: 'Stock',
     partLabel: 'Part 3',
@@ -104,7 +104,7 @@ const NAV_ITEMS: NavEntry[] = [
   {
     id: 'sales',
     group: 'SALES, SERVICE & LEDGER',
-    label: 'Sales CRM & Quotes',
+    label: 'Sales & Quotes',
     subtitle: 'WhatsApp Quotes & Installments',
     shortLabel: 'Sales',
     partLabel: 'Part 4',
@@ -122,7 +122,7 @@ const NAV_ITEMS: NavEntry[] = [
   {
     id: 'expenses',
     group: 'SALES, SERVICE & LEDGER',
-    label: 'Daily Expense Book',
+    label: 'Expense Ledger',
     subtitle: 'Rent, Salaries, Power & Travel',
     shortLabel: 'Ledger',
     partLabel: 'Part 6',
@@ -138,10 +138,10 @@ const GROUPS: NavEntry['group'][] = [
 
 const AppShell: React.FC = () => {
   const {
+    session,
+    isAuthenticated,
     currentRole,
-    setCurrentRole,
-    showRoleGate,
-    setShowRoleGate,
+    signOutStaff,
     firebaseStatus,
     toastMessage,
     state,
@@ -351,8 +351,8 @@ const AppShell: React.FC = () => {
     return results;
   }, [searchTerm, state, profile.allowedModules]);
 
-  if (showRoleGate) {
-    return <RoleLoginScreen returnPageLabel={currentNav?.label ?? 'Dashboard'} />;
+  if (!isAuthenticated) {
+    return <RoleLoginScreen />;
   }
 
   const getBadge = (id: ModuleId): { text: string; style: string } | null => {
@@ -543,11 +543,11 @@ const AppShell: React.FC = () => {
             </button>
 
             <button
-              onClick={() => setShowRoleGate(true)}
-              className="flex w-full items-center justify-center gap-2 rounded-xl border border-amber-400/25 bg-white/[0.04] px-3 py-2 text-xs font-bold text-slate-300 transition hover:bg-amber-400/15"
+              onClick={signOutStaff}
+              className="flex w-full items-center justify-center gap-2 rounded-xl border border-rose-400/25 bg-rose-500/10 px-3 py-2 text-xs font-bold text-rose-300 transition hover:bg-rose-500 hover:text-white"
             >
-              <LogOut className="h-3.5 w-3.5 text-amber-500" />
-              <span>Switch Staff Login (5 Roles)</span>
+              <LogOut className="h-3.5 w-3.5" />
+              <span>Sign Out &amp; Lock Session</span>
             </button>
           </div>
         </aside>
@@ -719,36 +719,41 @@ const AppShell: React.FC = () => {
               )}
             </div>
 
-            {/* Instant 5-Role Switcher */}
-            <div className="flex items-center gap-2 rounded-xl border border-amber-400/30 bg-[#101729] px-2.5 py-1.5">
-              <Users className="h-4 w-4 text-amber-500" />
-              <select
-                aria-label="Switch Active Team Role"
-                value={currentRole}
-                onChange={(e) => setCurrentRole(e.target.value as UserRole)}
-                className="cursor-pointer bg-[#101729] text-xs font-bold text-white focus:outline-hidden sm:text-sm"
-              >
-                {ROLE_ORDER.map((r) => (
-                  <option key={r} value={r}>
-                    {ROLE_PROFILES[r].title}
-                  </option>
-                ))}
-              </select>
+            {/* Authenticated Staff Identity Badge (No open role-switching dropdown) */}
+            <div className="staff-pill flex items-center gap-2 rounded-xl border border-amber-400/30 bg-[#101729] px-3 py-1.5">
+              <UserCheck className="h-4 w-4 text-amber-500" />
+              <div className="leading-tight">
+                <div className="text-xs font-extrabold text-white">
+                  {profile.title}
+                </div>
+                <div className="hidden text-[10px] font-medium text-slate-400 xl:block">
+                  {session?.displayName ?? profile.userName}
+                </div>
+              </div>
             </div>
 
             <button
+              onClick={signOutStaff}
+              title="Sign Out & Lock Session"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-rose-400/30 bg-rose-500/10 px-2.5 py-2 text-xs font-bold text-rose-300 transition hover:bg-rose-500 hover:text-white"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Sign Out</span>
+            </button>
+
+            <button
               onClick={() => setCloudModalOpen(true)}
-              className="hidden items-center gap-1.5 rounded-xl border border-emerald-500/30 bg-emerald-500/15 px-3 py-2 text-xs font-bold text-emerald-500 transition hover:bg-emerald-500/25 sm:inline-flex"
+              className="hidden items-center gap-1.5 rounded-xl border border-emerald-500/30 bg-emerald-500/15 px-3 py-2 text-xs font-bold text-emerald-500 transition hover:bg-emerald-500/25 xl:inline-flex"
               title={`Last backup: ${state.lastBackupAt}`}
             >
               <ShieldCheck className="h-4 w-4" />
-              <span className="hidden xl:inline">Cloud Safe</span>
+              <span>Cloud</span>
             </button>
           </div>
         </header>
 
         {/* Page Container */}
-        <main className="mx-auto w-full max-w-[1400px] flex-1 px-4 py-6 pb-24 sm:px-6 lg:px-8 lg:pb-10">
+        <main className="mx-auto w-full max-w-[1400px] flex-1 px-4 py-4 pb-24 sm:px-6 lg:px-7 lg:pb-10">
           <PrivacyLockBanner />
           <NavBackProvider value={{ canGoBack, backLabel, goBack }}>
             {renderPage()}
@@ -847,12 +852,12 @@ const AppShell: React.FC = () => {
             <button
               onClick={() => {
                 setMobileMenuOpen(false);
-                setShowRoleGate(true);
+                signOutStaff();
               }}
-              className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-amber-400/15 py-3 text-xs font-extrabold text-amber-500 ring-1 ring-amber-400/30"
+              className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-rose-500/15 py-3 text-xs font-extrabold text-rose-300 ring-1 ring-rose-400/30"
             >
               <LogOut className="h-4 w-4" />
-              Switch Role / Login Screen
+              Sign Out &amp; Lock Session
             </button>
           </div>
         </div>

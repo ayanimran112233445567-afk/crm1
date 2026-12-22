@@ -14,6 +14,7 @@ import {
   FileSpreadsheet,
   Globe,
   ListChecks,
+  Plus,
   ShieldCheck,
   Ship,
   TrendingUp,
@@ -142,34 +143,27 @@ export const OwnerDashboardPage: React.FC<Props> = ({ onNavigate }) => {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <PageHeaderBanner
         partTag="DUBAI • PAKISTAN EXECUTIVE COMMAND"
         urduSubtitle="Executive Dashboard — 4 Big Numbers, Live Next Actions & Full Control"
         title="Boss / Owner Executive Command Center"
-        description="Your live executive control room for imported machinery operations — see your 4 core numbers, follow your guided 'What To Do Next' priority queue, and act on every shipment, buyer payment, or warehouse alert in 1 click."
+        description="Live imported machinery P&L, stock value, port cargo tracking, and guided next actions — all above the fold."
         actions={
           <>
             <button
               onClick={handleExportCsv}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-white/[0.08] px-3.5 py-2.5 text-xs font-bold text-white ring-1 ring-white/15 transition hover:bg-white/15"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-white/[0.08] px-3 py-2 text-xs font-bold text-white ring-1 ring-white/15 transition hover:bg-white/15"
             >
               <Download className="h-4 w-4 text-emerald-300" />
-              Export CSV Report
+              Export CSV
             </button>
             <button
-              onClick={() => onNavigate('overview')}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-white/[0.08] px-3.5 py-2.5 text-xs font-bold text-white ring-1 ring-white/15 transition hover:bg-white/15"
+              onClick={() => onNavigate('buying')}
+              className="btn-gold inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-extrabold transition"
             >
-              <Compass className="h-4 w-4 text-amber-300" />
-              Platform Guide
-            </button>
-            <button
-              onClick={() => onNavigate('expenses')}
-              className="btn-gold inline-flex items-center gap-1.5 rounded-xl px-4 py-2.5 text-xs font-extrabold transition"
-            >
-              <BookOpen className="h-4 w-4" />
-              Daily Expense Book
+              <Plus className="h-4 w-4" />
+              New Purchase Order
             </button>
           </>
         }

@@ -225,6 +225,11 @@ html[data-theme='light'] .light-topbar .back-nav-btn:hover {
   color: #0f172a !important;
 }
 
+html[data-theme='light'] .light-topbar .staff-pill {
+  background-color: #f8fafc !important;
+  border-color: #cbd5e1 !important;
+}
+
 html[data-theme='light'] .light-sidebar {
   background-color: #ffffff !important;
   border-color: #e2e8f0 !important;

@@ -6,6 +6,7 @@ import {
   Copy,
   CreditCard,
   Globe,
+  Lock,
   MessageCircle,
   Plus,
   Landmark,
@@ -133,6 +134,7 @@ export const ForeignBuyingPage: React.FC = () => {
       quantity: Math.max(1, Number(poForm.quantity)),
       unitPriceForeign: Math.max(1, Number(poForm.unitPriceForeign)),
       currency: poForm.currency,
+      lockedExchangeRate: state.exchangeRates[poForm.currency],
       orderDate: new Date().toISOString().split('T')[0],
       readyToShipDate: poForm.readyToShipDate,
       status: 'Ordered',
@@ -159,11 +161,11 @@ export const ForeignBuyingPage: React.FC = () => {
     setShowPayModal(false);
   };
 
-  const totalOrderedPkr = state.purchaseOrders.reduce(
-    (sum, po) =>
-      sum + convertToPKR(po.unitPriceForeign * po.quantity, po.currency, state.exchangeRates),
-    0
-  );
+  // Historical FX Rate Lock: every PO uses its own lockedExchangeRate so updating today's FX never mutates past orders
+  const totalOrderedPkr = state.purchaseOrders.reduce((sum, po) => {
+    const fx = po.lockedExchangeRate || state.exchangeRates[po.currency];
+    return sum + Math.round(po.unitPriceForeign * po.quantity * fx);
+  }, 0);
   const totalPaidPkr = state.overseasPayments.reduce(
     (sum, pay) => sum + Math.round(pay.amountForeign * pay.exchangeRateUsed),
     0
@@ -226,32 +228,32 @@ export const ForeignBuyingPage: React.FC = () => {
 
       <ExchangeRateBar />
 
-      <div className="mb-6 grid gap-4 sm:grid-cols-3 tabular-nums">
-        <div className="dubai-card rounded-2xl p-5">
+      <div className="mb-4 grid gap-3 sm:grid-cols-3 tabular-nums">
+        <div className="dubai-card rounded-2xl p-4">
           <p className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">
             Foreign Factory Partners
           </p>
-          <p className="font-display mt-1 text-2xl font-extrabold text-white">
+          <p className="font-display mt-1 text-xl font-extrabold text-white">
             {state.suppliers.length} Verified Factories
           </p>
           <p className="mt-0.5 text-xs text-slate-400">China, Germany, Turkey &amp; Japan</p>
         </div>
-        <div className="dubai-card rounded-2xl p-5">
+        <div className="dubai-card rounded-2xl p-4">
           <p className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">
             Total Active Purchase Orders
           </p>
-          <p className="font-display mt-1 text-2xl font-extrabold text-sky-300">
+          <p className="font-display mt-1 text-xl font-extrabold text-sky-300">
             {formatLakhCrore(totalOrderedPkr)}
           </p>
           <p className="mt-0.5 text-xs text-slate-400">
-            {formatPKR(totalOrderedPkr)} across {state.purchaseOrders.length} orders
+            {formatPKR(totalOrderedPkr)} across {state.purchaseOrders.length} FX-locked orders
           </p>
         </div>
-        <div className="dubai-card-gold rounded-2xl p-5">
+        <div className="dubai-card-gold rounded-2xl p-4">
           <p className="text-[11px] font-extrabold uppercase tracking-wider text-amber-300/90">
             Total Paid Abroad (Token / TT / LC)
           </p>
-          <p className="font-display mt-1 text-2xl font-extrabold text-emerald-400">
+          <p className="font-display mt-1 text-xl font-extrabold text-emerald-400">
             {formatLakhCrore(totalPaidPkr)}
           </p>
           <p className="mt-0.5 text-xs text-slate-300">
@@ -311,113 +313,118 @@ export const ForeignBuyingPage: React.FC = () => {
         )}
       </div>
 
-      {/* TAB 1: Purchase Orders */}
+      {/* TAB 1: Purchase Orders — Immediate Above-the-Fold Active PO Summary Table + Detailed TT Progress */}
       {tab === 'orders' && (
-        <div className="grid gap-4">
-          {state.purchaseOrders.map((po) => {
-            const totalForeign = po.unitPriceForeign * po.quantity;
-            const totalPkr = convertToPKR(totalForeign, po.currency, state.exchangeRates);
-            const paidForeign = getPaidForPo(po.id);
-            const remainingForeign = Math.max(0, totalForeign - paidForeign);
-            const pctPaid = Math.min(100, Math.round((paidForeign / totalForeign) * 100));
-
-            return (
-              <div
-                key={po.id}
-                className="dubai-card rounded-2xl p-5 transition hover:border-amber-400/40"
-              >
-                <div className="flex flex-wrap items-start justify-between gap-4">
-                  <div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-mono-code rounded-md bg-amber-400/15 px-2.5 py-0.5 text-xs font-extrabold text-amber-300 ring-1 ring-amber-400/30">
-                        {po.poNumber}
-                      </span>
-                      <span className="rounded-full bg-white/[0.08] px-2.5 py-0.5 text-xs font-bold text-slate-200">
-                        {COUNTRY_BADGE[po.country] ?? po.country}
-                      </span>
-                      <span
-                        className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${
-                          po.status === 'Shipped'
-                            ? 'bg-emerald-500/15 text-emerald-300 ring-1 ring-emerald-400/30'
-                            : po.status === 'In Production'
-                            ? 'bg-amber-400/15 text-amber-300 ring-1 ring-amber-400/30'
-                            : 'bg-sky-500/15 text-sky-300 ring-1 ring-sky-400/30'
-                        }`}
-                      >
-                        {po.status}
-                      </span>
-                    </div>
-                    <h3 className="font-display mt-2.5 text-lg font-extrabold text-white">
-                      {po.machineModel}
-                    </h3>
-                    <p className="text-sm text-slate-400">
-                      Factory: <strong className="text-slate-200">{po.supplierName}</strong> •
-                      Ready to Ship:{' '}
-                      <strong className="text-slate-200">{po.readyToShipDate}</strong>
-                    </p>
-                  </div>
-
-                  <div className="text-right tabular-nums">
-                    <div className="text-xs font-semibold uppercase text-slate-400">
-                      {po.quantity} pcs × {formatForeignCurrency(po.unitPriceForeign, po.currency)}
-                    </div>
-                    <div className="font-display text-xl font-extrabold text-white">
-                      {formatForeignCurrency(totalForeign, po.currency)}
-                    </div>
-                    <div className="text-sm font-bold text-amber-300">
-                      ≈ {formatPKR(totalPkr)} ({formatLakhCrore(totalPkr)})
-                    </div>
-                  </div>
-                </div>
-
-                <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-3.5">
-                  <div className="min-w-[240px] flex-1">
-                    <div className="mb-1.5 flex items-center justify-between text-xs font-semibold">
-                      <span className="text-slate-400">
-                        Paid Abroad:{' '}
-                        <strong className="text-white">
-                          {formatForeignCurrency(paidForeign, po.currency)}
-                        </strong>{' '}
-                        / {formatForeignCurrency(totalForeign, po.currency)}
-                      </span>
-                      <span
-                        className={
-                          pctPaid >= 100
-                            ? 'font-extrabold text-emerald-400'
-                            : 'font-bold text-amber-300'
-                        }
-                      >
-                        {pctPaid}% Paid
-                      </span>
-                    </div>
-                    <div className="h-2.5 w-full overflow-hidden rounded-full bg-white/10">
-                      <div
-                        className={`h-full rounded-full transition-all ${
-                          pctPaid >= 100 ? 'bg-emerald-400' : 'bg-amber-400'
-                        }`}
-                        style={{ width: `${pctPaid}%` }}
-                      />
-                    </div>
-                  </div>
-
-                  {remainingForeign > 0 ? (
-                    <button
-                      onClick={() => openPaymentForPo(po.id, remainingForeign)}
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500 px-3.5 py-2 text-xs font-extrabold text-slate-950 hover:bg-emerald-400"
-                    >
-                      <CreditCard className="h-3.5 w-3.5" />
-                      Send Balance ({formatForeignCurrency(remainingForeign, po.currency)})
-                    </button>
-                  ) : (
-                    <span className="inline-flex items-center gap-1 rounded-xl bg-emerald-500/15 px-3 py-1.5 text-xs font-bold text-emerald-300 ring-1 ring-emerald-400/30">
-                      <CheckCircle2 className="h-3.5 w-3.5" />
-                      100% Paid Abroad
-                    </span>
-                  )}
-                </div>
+        <div className="space-y-4">
+          {/* Compact Executive PO Summary Table (Visible Immediately Above the Fold) */}
+          <div className="dubai-card overflow-hidden rounded-2xl">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 px-4 py-3">
+              <div className="text-xs font-extrabold uppercase tracking-wider text-amber-400">
+                Active Purchase Orders &amp; TT Progress ({state.purchaseOrders.length})
               </div>
-            );
-          })}
+              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-400">
+                <Lock className="h-3 w-3" /> Historical FX Rate Locked Per PO
+              </span>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs tabular-nums">
+                <thead className="border-b border-white/10 bg-white/[0.03] text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
+                  <tr>
+                    <th className="px-4 py-2.5">PO # &amp; Factory</th>
+                    <th className="px-3 py-2.5">Machine Model</th>
+                    <th className="px-3 py-2.5 text-right">Foreign Total</th>
+                    <th className="px-3 py-2.5 text-right">Locked FX / PKR</th>
+                    <th className="px-3 py-2.5">TT / LC Progress</th>
+                    <th className="px-4 py-2.5 text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-white/10">
+                  {state.purchaseOrders.map((po) => {
+                    const totalForeign = po.unitPriceForeign * po.quantity;
+                    const fxRate = po.lockedExchangeRate || state.exchangeRates[po.currency];
+                    const totalPkr = Math.round(totalForeign * fxRate);
+                    const paidForeign = getPaidForPo(po.id);
+                    const remainingForeign = Math.max(0, totalForeign - paidForeign);
+                    const pctPaid = Math.min(100, Math.round((paidForeign / totalForeign) * 100));
+
+                    return (
+                      <tr key={po.id} className="transition hover:bg-white/[0.03]">
+                        <td className="px-4 py-3">
+                          <div className="flex items-center gap-1.5">
+                            <span className="font-mono-code rounded bg-amber-400/15 px-1.5 py-0.5 text-[11px] font-extrabold text-amber-300">
+                              {po.poNumber}
+                            </span>
+                            <span className="text-[11px] text-slate-400">
+                              {COUNTRY_BADGE[po.country] ?? po.country}
+                            </span>
+                          </div>
+                          <div className="mt-0.5 font-semibold text-slate-200">{po.supplierName}</div>
+                        </td>
+                        <td className="px-3 py-3">
+                          <div className="font-bold text-white">{po.machineModel}</div>
+                          <div className="text-[11px] text-slate-400">
+                            {po.quantity} pcs • Ready {po.readyToShipDate} •{' '}
+                            <span className="text-sky-300">{po.status}</span>
+                          </div>
+                        </td>
+                        <td className="px-3 py-3 text-right">
+                          <div className="font-mono-code font-extrabold text-white">
+                            {formatForeignCurrency(totalForeign, po.currency)}
+                          </div>
+                          <div className="text-[10px] text-slate-400">
+                            {po.quantity} × {formatForeignCurrency(po.unitPriceForeign, po.currency)}
+                          </div>
+                        </td>
+                        <td className="px-3 py-3 text-right">
+                          <div className="font-bold text-amber-300">{formatLakhCrore(totalPkr)}</div>
+                          <div className="inline-flex items-center gap-1 text-[10px] text-emerald-400">
+                            <Lock className="h-2.5 w-2.5" />
+                            1 {po.currency} = Rs. {fxRate}
+                          </div>
+                        </td>
+                        <td className="min-w-[165px] px-3 py-3">
+                          <div className="mb-1 flex items-center justify-between text-[11px] font-bold">
+                            <span className="text-slate-300">
+                              {formatForeignCurrency(paidForeign, po.currency)}
+                            </span>
+                            <span
+                              className={pctPaid >= 100 ? 'text-emerald-400' : 'text-amber-300'}
+                            >
+                              {pctPaid}%
+                            </span>
+                          </div>
+                          <div className="h-2 w-full overflow-hidden rounded-full bg-white/10">
+                            <div
+                              className={`h-full rounded-full ${
+                                pctPaid >= 100 ? 'bg-emerald-400' : 'bg-amber-400'
+                              }`}
+                              style={{ width: `${pctPaid}%` }}
+                            />
+                          </div>
+                        </td>
+                        <td className="px-4 py-3 text-right">
+                          {remainingForeign > 0 ? (
+                            <button
+                              onClick={() => openPaymentForPo(po.id, remainingForeign)}
+                              className="inline-flex items-center gap-1 rounded-lg bg-emerald-500 px-2.5 py-1.5 text-[11px] font-extrabold text-slate-950 hover:bg-emerald-400"
+                            >
+                              <CreditCard className="h-3 w-3" />
+                              Pay {formatForeignCurrency(remainingForeign, po.currency)}
+                            </button>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 rounded-lg bg-emerald-500/15 px-2.5 py-1 text-[11px] font-bold text-emerald-300 ring-1 ring-emerald-400/30">
+                              <CheckCircle2 className="h-3 w-3" />
+                              Paid 100%
+                            </span>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
         </div>
       )}
 
