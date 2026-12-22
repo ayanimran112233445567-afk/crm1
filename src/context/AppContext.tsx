@@ -26,9 +26,12 @@ import { db, isFirebaseConfigured } from '../lib/firebase';
 import { addMonthsToDate, calculateShipmentLandedCost } from '../utils/format';
 
 const STORAGE_KEY = 'pakmach_erp_prototype_v1';
+const THEME_KEY = 'pakmach_theme_v1';
 
 interface AppContextValue {
   state: AppState;
+  theme: 'dark' | 'light';
+  toggleTheme: () => void;
   currentRole: UserRole;
   setCurrentRole: (role: UserRole) => void;
   showRoleGate: boolean;
@@ -91,6 +94,14 @@ function loadInitialState(): AppState {
 
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [state, setState] = useState<AppState>(loadInitialState);
+  const [theme, setTheme] = useState<'dark' | 'light'>(() => {
+    try {
+      const saved = localStorage.getItem(THEME_KEY);
+      return saved === 'light' ? 'light' : 'dark';
+    } catch {
+      return 'dark';
+    }
+  });
   const [currentRole, setCurrentRole] = useState<UserRole>('owner');
   const [showRoleGate, setShowRoleGate] = useState<boolean>(false);
   const [firebaseStatus, setFirebaseStatus] = useState<'demo' | 'connected' | 'syncing'>(
@@ -99,6 +110,23 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   const notify = (msg: string) => setToastMessage(msg);
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme);
+    try {
+      localStorage.setItem(THEME_KEY, theme);
+    } catch {
+      // ignore storage errors
+    }
+  }, [theme]);
+
+  const toggleTheme = () => {
+    setTheme((prev) => {
+      const next = prev === 'dark' ? 'light' : 'dark';
+      notify(`Switched to ${next === 'light' ? 'Executive Light Mode' : 'Dubai Obsidian Dark Mode'}`);
+      return next;
+    });
+  };
 
   useEffect(() => {
     if (!toastMessage) return;
@@ -433,6 +461,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     <AppContext.Provider
       value={{
         state,
+        theme,
+        toggleTheme,
         currentRole,
         setCurrentRole: handleSetRole,
         showRoleGate,

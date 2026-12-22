@@ -1,5 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
+  AlertTriangle,
+  ArrowRight,
+  Bell,
   BookOpen,
   Building2,
   CheckCircle2,
@@ -9,10 +12,13 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  Moon,
   PanelLeftClose,
   PanelLeftOpen,
+  Search,
   ShieldCheck,
   Ship,
+  Sun,
   TrendingUp,
   Users,
   Warehouse,
@@ -49,7 +55,7 @@ const NAV_ITEMS: NavEntry[] = [
     id: 'dashboard',
     group: 'COMMAND & GUIDE',
     label: 'Owner Command',
-    subtitle: '4 Big Numbers & Net Profit',
+    subtitle: '4 Big Numbers & Next Actions',
     shortLabel: 'Owner',
     partLabel: 'Part 6',
     icon: <LayoutDashboard className="h-[18px] w-[18px]" />,
@@ -134,6 +140,8 @@ const AppShell: React.FC = () => {
     firebaseStatus,
     toastMessage,
     state,
+    theme,
+    toggleTheme,
   } = useApp();
 
   const profile = ROLE_PROFILES[currentRole];
@@ -141,6 +149,9 @@ const AppShell: React.FC = () => {
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [cloudModalOpen, setCloudModalOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchTerm, setSearchTerm] = useState('');
+  const [notifOpen, setNotifOpen] = useState(false);
 
   useEffect(() => {
     if (!profile.allowedModules.includes(activeModule)) {
@@ -148,9 +159,21 @@ const AppShell: React.FC = () => {
     }
   }, [currentRole, profile.allowedModules, activeModule]);
 
-  if (showRoleGate) {
-    return <RoleLoginScreen />;
-  }
+  // Ctrl+K Global Command Search shortcut
+  useEffect(() => {
+    const handler = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setSearchOpen((prev) => !prev);
+      }
+      if (e.key === 'Escape') {
+        setSearchOpen(false);
+        setNotifOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handler);
+    return () => window.removeEventListener('keydown', handler);
+  }, []);
 
   const visibleNav = NAV_ITEMS.filter((item) => profile.allowedModules.includes(item.id));
   const currentNav = NAV_ITEMS.find((i) => i.id === activeModule);
@@ -158,24 +181,164 @@ const AppShell: React.FC = () => {
   const inTransitCount = state.shipments.filter((s) => !s.unloadedToGodown).length;
   const lowStockCount = state.spareParts.filter((p) => p.quantity <= p.minStockAlert).length;
   const openTicketsCount = state.repairTickets.filter((t) => t.status !== 'Resolved').length;
+  const overdueInstallments = state.deals.reduce(
+    (sum, d) => sum + d.installments.filter((i) => i.status === 'Overdue').length,
+    0
+  );
+
+  // Live Notification Center items filtered by role access
+  const notifications = useMemo(() => {
+    const list: Array<{
+      id: string;
+      title: string;
+      detail: string;
+      module: ModuleId;
+      severity: 'rose' | 'amber' | 'sky';
+    }> = [];
+
+    if (overdueInstallments > 0 && profile.allowedModules.includes('sales')) {
+      list.push({
+        id: 'n-overdue',
+        title: `${overdueInstallments} Overdue Customer Payment`,
+        detail: 'Send 1-click WhatsApp reminder or record payment in Sales CRM.',
+        module: 'sales',
+        severity: 'rose',
+      });
+    }
+    if (lowStockCount > 0 && profile.allowedModules.includes('godown')) {
+      list.push({
+        id: 'n-lowstock',
+        title: `${lowStockCount} Spare Parts Below Reorder Level`,
+        detail: 'Restock copper nozzles, laser lenses & compressor filters.',
+        module: 'godown',
+        severity: 'rose',
+      });
+    }
+    if (inTransitCount > 0 && profile.allowedModules.includes('shipping')) {
+      list.push({
+        id: 'n-port',
+        title: `${inTransitCount} Containers Clearing / At Sea`,
+        detail: 'Advance port clearance stage or unload cleared machines to warehouse.',
+        module: 'shipping',
+        severity: 'amber',
+      });
+    }
+    if (openTicketsCount > 0 && profile.allowedModules.includes('service')) {
+      list.push({
+        id: 'n-service',
+        title: `${openTicketsCount} Open Service & Repair Tickets`,
+        detail: 'Assign technicians and resolve warranty / paid breakdown calls.',
+        module: 'service',
+        severity: 'sky',
+      });
+    }
+    return list;
+  }, [overdueInstallments, lowStockCount, inTransitCount, openTicketsCount, profile.allowedModules]);
+
+  // Global Quick Search Results (strictly role-scoped so Privacy Lock is respected!)
+  const searchResults = useMemo(() => {
+    const q = searchTerm.trim().toLowerCase();
+    if (!q) return [];
+    const results: Array<{ title: string; subtitle: string; badge: string; module: ModuleId }> = [];
+
+    if (profile.allowedModules.includes('godown')) {
+      state.machines
+        .filter(
+          (m) =>
+            m.serialNumber.toLowerCase().includes(q) ||
+            m.modelName.toLowerCase().includes(q) ||
+            m.containerNo.toLowerCase().includes(q)
+        )
+        .slice(0, 4)
+        .forEach((m) =>
+          results.push({
+            title: `${m.serialNumber} — ${m.modelName}`,
+            subtitle: `${m.status} • ${m.godownLocation}`,
+            badge: 'Machine QR',
+            module: 'godown',
+          })
+        );
+    }
+
+    if (profile.allowedModules.includes('sales')) {
+      state.deals
+        .filter(
+          (d) =>
+            d.companyName.toLowerCase().includes(q) ||
+            d.customerName.toLowerCase().includes(q) ||
+            d.city.toLowerCase().includes(q)
+        )
+        .slice(0, 4)
+        .forEach((d) =>
+          results.push({
+            title: `${d.companyName} (${d.customerName})`,
+            subtitle: `${d.stage} • ${d.machineModel}`,
+            badge: 'Buyer Deal',
+            module: 'sales',
+          })
+        );
+    }
+
+    if (profile.allowedModules.includes('shipping')) {
+      state.shipments
+        .filter(
+          (s) =>
+            s.containerNo.toLowerCase().includes(q) ||
+            s.vesselName.toLowerCase().includes(q) ||
+            s.machineModel.toLowerCase().includes(q)
+        )
+        .slice(0, 3)
+        .forEach((s) =>
+          results.push({
+            title: `${s.containerNo} — ${s.machineModel}`,
+            subtitle: `${s.stage} • ${s.portName}`,
+            badge: 'Container',
+            module: 'shipping',
+          })
+        );
+    }
+
+    if (profile.allowedModules.includes('buying')) {
+      state.suppliers
+        .filter(
+          (s) =>
+            s.companyName.toLowerCase().includes(q) || s.country.toLowerCase().includes(q)
+        )
+        .slice(0, 3)
+        .forEach((s) =>
+          results.push({
+            title: s.companyName,
+            subtitle: `${s.country} — ${s.city}`,
+            badge: 'Supplier',
+            module: 'buying',
+          })
+        );
+    }
+
+    return results;
+  }, [searchTerm, state, profile.allowedModules]);
+
+  if (showRoleGate) {
+    return <RoleLoginScreen returnPageLabel={currentNav?.label ?? 'Dashboard'} />;
+  }
 
   const getBadge = (id: ModuleId): { text: string; style: string } | null => {
     if (id === 'shipping' && inTransitCount > 0) {
       return {
         text: `${inTransitCount} Port`,
-        style: 'bg-amber-400/20 text-amber-300 ring-1 ring-amber-400/30',
+        style: 'bg-amber-400/20 text-amber-400 ring-1 ring-amber-400/35',
       };
     }
     if (id === 'godown' && lowStockCount > 0) {
       return {
         text: `${lowStockCount} Low`,
-        style: 'bg-rose-500/25 text-rose-300 ring-1 ring-rose-400/30',
+        style: 'bg-rose-500/20 text-rose-400 ring-1 ring-rose-400/35',
       };
     }
     if (id === 'service' && openTicketsCount > 0) {
       return {
         text: `${openTicketsCount} Open`,
-        style: 'bg-sky-500/20 text-sky-300 ring-1 ring-sky-400/30',
+        style: 'bg-sky-500/20 text-sky-400 ring-1 ring-sky-400/35',
       };
     }
     return null;
@@ -205,10 +368,10 @@ const AppShell: React.FC = () => {
   };
 
   return (
-    <div className="dubai-canvas flex min-h-screen text-slate-100">
-      {/* Desktop Executive Sidebar — Fully Collapsible with Built-in Close Button */}
+    <div className="dubai-canvas flex min-h-screen">
+      {/* Desktop Executive Sidebar */}
       {sidebarOpen && (
-        <aside className="no-print sticky top-0 hidden h-screen w-[292px] shrink-0 flex-col justify-between border-r border-amber-400/15 bg-[#080d1a] text-slate-100 lg:flex">
+        <aside className="light-sidebar no-print sticky top-0 hidden h-screen w-[292px] shrink-0 flex-col justify-between border-r border-amber-400/15 bg-[#080d1a] text-slate-100 lg:flex">
           <div className="flex min-h-0 flex-1 flex-col">
             {/* Brand Crest + Clear Close Sidebar Button */}
             <div className="flex items-center justify-between gap-2 border-b border-white/10 px-4 py-4">
@@ -230,16 +393,16 @@ const AppShell: React.FC = () => {
                 onClick={() => setSidebarOpen(false)}
                 title="Close Sidebar"
                 aria-label="Close Sidebar"
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/15 bg-white/[0.06] text-slate-300 transition hover:border-amber-400/50 hover:bg-amber-400/15 hover:text-amber-300"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/15 bg-white/[0.06] text-slate-300 transition hover:border-amber-400/50 hover:bg-amber-400/20 hover:text-amber-400"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
             {/* Active User Card */}
-            <div className="mx-3.5 mt-4 rounded-2xl border border-amber-400/20 bg-gradient-to-br from-white/[0.06] to-white/[0.02] p-3.5">
+            <div className="mx-3.5 mt-4 rounded-2xl border border-amber-400/25 bg-white/[0.04] p-3.5">
               <div className="flex items-center justify-between gap-2">
-                <span className="rounded-md bg-amber-400/15 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-amber-300 ring-1 ring-amber-400/30">
+                <span className="rounded-md bg-amber-400/20 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-amber-500 ring-1 ring-amber-400/35">
                   {profile.title}
                 </span>
                 <span className="text-[10px] font-bold text-slate-400">{profile.localTitle}</span>
@@ -247,7 +410,7 @@ const AppShell: React.FC = () => {
               <div className="mt-2 truncate text-sm font-extrabold text-white">
                 {profile.userName}
               </div>
-              <div className="mt-1 flex items-center gap-1.5 text-[11px] font-medium text-emerald-400">
+              <div className="mt-1 flex items-center gap-1.5 text-[11px] font-semibold text-emerald-500">
                 <span className="h-2 w-2 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]" />
                 Karachi Port &amp; Lahore Live
               </div>
@@ -260,7 +423,7 @@ const AppShell: React.FC = () => {
                 if (items.length === 0) return null;
                 return (
                   <div key={group}>
-                    <div className="mb-2 px-3 text-[10px] font-extrabold uppercase tracking-[0.14em] text-amber-300/60">
+                    <div className="mb-2 px-3 text-[10px] font-extrabold uppercase tracking-[0.14em] text-amber-500/80">
                       {group}
                     </div>
                     <div className="space-y-1.5">
@@ -273,8 +436,8 @@ const AppShell: React.FC = () => {
                             onClick={() => setActiveModule(item.id)}
                             className={`group relative flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-left transition ${
                               active
-                                ? 'bg-gradient-to-r from-amber-400/20 via-amber-500/10 to-transparent text-white ring-1 ring-amber-400/40'
-                                : 'text-slate-300 hover:bg-white/[0.05] hover:text-white'
+                                ? 'bg-amber-400/20 text-white ring-1 ring-amber-400/45'
+                                : 'text-slate-300 hover:bg-white/[0.05]'
                             }`}
                           >
                             {active && (
@@ -285,7 +448,7 @@ const AppShell: React.FC = () => {
                                 className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
                                   active
                                     ? 'bg-amber-400 text-slate-950 shadow-sm'
-                                    : 'bg-white/[0.05] text-slate-300 group-hover:bg-white/10 group-hover:text-amber-300'
+                                    : 'bg-white/[0.05] text-slate-400 group-hover:text-amber-400'
                                 }`}
                               >
                                 {item.icon}
@@ -294,11 +457,7 @@ const AppShell: React.FC = () => {
                                 <span className="block truncate text-[13px] font-bold leading-tight">
                                   {item.label}
                                 </span>
-                                <span
-                                  className={`block truncate text-[10px] font-medium ${
-                                    active ? 'text-amber-200/90' : 'text-slate-400'
-                                  }`}
-                                >
+                                <span className="block truncate text-[10px] font-medium text-slate-400">
                                   {item.subtitle}
                                 </span>
                               </span>
@@ -311,11 +470,7 @@ const AppShell: React.FC = () => {
                                 {badge.text}
                               </span>
                             ) : (
-                              <span
-                                className={`ml-2 shrink-0 text-[10px] font-bold ${
-                                  active ? 'text-amber-300' : 'text-slate-500'
-                                }`}
-                              >
+                              <span className="ml-2 shrink-0 text-[10px] font-bold text-slate-400">
                                 {item.partLabel}
                               </span>
                             )}
@@ -333,10 +488,10 @@ const AppShell: React.FC = () => {
           <div className="space-y-2 border-t border-white/10 p-3">
             <button
               onClick={() => setCloudModalOpen(true)}
-              className="flex w-full items-center justify-between rounded-xl border border-emerald-400/20 bg-emerald-500/10 px-3 py-2.5 text-xs text-emerald-200 transition hover:bg-emerald-500/15"
+              className="flex w-full items-center justify-between rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-2.5 text-xs font-bold text-emerald-500 transition hover:bg-emerald-500/20"
             >
-              <span className="flex items-center gap-2 font-bold">
-                <Cloud className="h-4 w-4 text-emerald-400" />
+              <span className="flex items-center gap-2">
+                <Cloud className="h-4 w-4" />
                 {firebaseStatus === 'connected' ? 'Firebase Live Sync' : 'Daily Cloud Backup'}
               </span>
               <span className="h-2 w-2 rounded-full bg-emerald-400" />
@@ -344,35 +499,34 @@ const AppShell: React.FC = () => {
 
             <button
               onClick={() => setShowRoleGate(true)}
-              className="flex w-full items-center justify-center gap-2 rounded-xl bg-white/[0.04] px-3 py-2 text-xs font-bold text-slate-300 ring-1 ring-white/10 transition hover:bg-white/10 hover:text-white"
+              className="flex w-full items-center justify-center gap-2 rounded-xl border border-amber-400/25 bg-white/[0.04] px-3 py-2 text-xs font-bold text-slate-300 transition hover:bg-amber-400/15"
             >
-              <LogOut className="h-3.5 w-3.5 text-amber-300" />
+              <LogOut className="h-3.5 w-3.5 text-amber-500" />
               <span>Switch Staff Login (5 Roles)</span>
             </button>
           </div>
         </aside>
       )}
 
-      {/* Main Content Area */}
+      {/* Main Content Column */}
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Top Utility Header */}
-        <header className="no-print sticky top-0 z-30 flex flex-wrap items-center justify-between gap-3 border-b border-white/10 bg-[#080d1a]/95 px-4 py-3 backdrop-blur-md sm:px-6">
-          <div className="flex items-center gap-3">
+        <header className="light-topbar no-print sticky top-0 z-30 flex flex-wrap items-center justify-between gap-3 border-b border-white/10 bg-[#080d1a]/95 px-4 py-3 backdrop-blur-md sm:px-6">
+          <div className="flex items-center gap-2.5">
             {/* Mobile Drawer Button */}
             <button
               onClick={() => setMobileMenuOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-amber-400/30 bg-amber-400/10 px-2.5 py-2 text-xs font-bold text-amber-300 hover:bg-amber-400/20 lg:hidden"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-amber-400/35 bg-amber-400/15 px-2.5 py-2 text-xs font-extrabold text-amber-400 hover:bg-amber-400/25 lg:hidden"
               aria-label="Open Navigation Menu"
             >
               <Menu className="h-4 w-4" />
               <span>Menu</span>
             </button>
 
-            {/* Desktop Prominent Open / Close Sidebar Button */}
+            {/* Desktop Open/Close Sidebar Button */}
             <button
               onClick={() => setSidebarOpen((o) => !o)}
-              className="hidden items-center gap-1.5 rounded-xl border border-amber-400/35 bg-amber-400/10 px-3 py-2 text-xs font-extrabold text-amber-300 transition hover:bg-amber-400 hover:text-slate-950 lg:inline-flex"
-              title={sidebarOpen ? 'Close Sidebar' : 'Open Sidebar'}
+              className="hidden items-center gap-1.5 rounded-xl border border-amber-400/35 bg-amber-400/15 px-3 py-2 text-xs font-extrabold text-amber-500 transition hover:bg-amber-400 hover:text-slate-950 lg:inline-flex"
             >
               {sidebarOpen ? (
                 <>
@@ -387,37 +541,140 @@ const AppShell: React.FC = () => {
               )}
             </button>
 
+            {/* Breadcrumb & Active Screen Title */}
             <div>
               <div className="flex items-center gap-2">
+                {activeModule !== 'dashboard' && profile.allowedModules.includes('dashboard') && (
+                  <>
+                    <button
+                      onClick={() => setActiveModule('dashboard')}
+                      className="hidden text-xs font-bold text-slate-400 hover:text-amber-400 sm:inline"
+                    >
+                      Dashboard
+                    </button>
+                    <span className="hidden text-xs text-slate-500 sm:inline">/</span>
+                  </>
+                )}
                 <span className="font-display text-sm font-extrabold text-white sm:text-base">
                   {currentNav?.label ?? 'PakMach Ops'}
                 </span>
                 {currentNav && (
-                  <span className="hidden rounded-full bg-amber-400/15 px-2.5 py-0.5 text-[10px] font-extrabold uppercase text-amber-300 ring-1 ring-amber-400/30 sm:inline-block">
+                  <span className="hidden rounded-full bg-amber-400/15 px-2.5 py-0.5 text-[10px] font-extrabold uppercase text-amber-500 ring-1 ring-amber-400/35 sm:inline-block">
                     {currentNav.partLabel}
                   </span>
                 )}
               </div>
-              <div className="hidden text-[11px] text-slate-400 md:block">
+              <div className="hidden text-[11px] text-slate-400 xl:block">
                 {currentNav?.subtitle} • Al-Rehman Heavy Machinery Executive Suite
               </div>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
-            {activeModule !== 'overview' && (
+          {/* Right Action Controls: Global Search, Theme Toggle, Alerts Bell, Role Switcher, Cloud */}
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Global Quick Search Trigger (Ctrl+K) */}
+            <button
+              onClick={() => setSearchOpen(true)}
+              className="inline-flex items-center gap-2 rounded-xl border border-white/15 bg-white/[0.06] px-3 py-2 text-xs font-semibold text-slate-400 transition hover:border-amber-400/45 hover:text-amber-400"
+              title="Quick Search (Ctrl+K)"
+            >
+              <Search className="h-3.5 w-3.5" />
+              <span className="hidden md:inline">Search machines, buyers...</span>
+              <kbd className="hidden rounded bg-white/10 px-1.5 py-0.5 font-mono-code text-[10px] xl:inline">
+                Ctrl+K
+              </kbd>
+            </button>
+
+            {/* Dark / Light Mode Toggle */}
+            <button
+              onClick={toggleTheme}
+              title={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-amber-400/30 bg-amber-400/10 px-3 py-2 text-xs font-extrabold text-amber-500 transition hover:bg-amber-400 hover:text-slate-950"
+            >
+              {theme === 'dark' ? (
+                <>
+                  <Sun className="h-4 w-4" />
+                  <span className="hidden sm:inline">Light</span>
+                </>
+              ) : (
+                <>
+                  <Moon className="h-4 w-4" />
+                  <span className="hidden sm:inline">Dark</span>
+                </>
+              )}
+            </button>
+
+            {/* Live Notification Center Bell */}
+            <div className="relative">
               <button
-                onClick={() => setActiveModule('overview')}
-                className="hidden items-center gap-1.5 rounded-xl bg-amber-400/15 px-3 py-2 text-xs font-extrabold text-amber-300 ring-1 ring-amber-400/35 transition hover:bg-amber-400/25 sm:inline-flex"
+                onClick={() => setNotifOpen((v) => !v)}
+                className="relative inline-flex items-center justify-center rounded-xl border border-white/15 bg-white/[0.06] p-2 text-slate-300 transition hover:border-amber-400/45 hover:text-amber-400"
+                title="Action Alerts & Notifications"
+                aria-label="Open Action Notifications"
               >
-                <Compass className="h-3.5 w-3.5" />
-                Platform Guide
+                <Bell className="h-4 w-4" />
+                {notifications.length > 0 && (
+                  <span className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full bg-rose-500 text-[10px] font-extrabold text-white">
+                    {notifications.length}
+                  </span>
+                )}
               </button>
-            )}
+
+              {notifOpen && (
+                <div className="dubai-card absolute right-0 mt-2 w-80 rounded-2xl p-4 shadow-2xl">
+                  <div className="mb-3 flex items-center justify-between border-b border-white/10 pb-2.5">
+                    <span className="font-display text-xs font-extrabold uppercase tracking-wider text-amber-400">
+                      Live Action Alerts ({notifications.length})
+                    </span>
+                    <button
+                      onClick={() => setNotifOpen(false)}
+                      className="text-slate-400 hover:text-white"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
+                  <div className="space-y-2">
+                    {notifications.length === 0 ? (
+                      <div className="py-4 text-center text-xs text-slate-400">
+                        All clear — no pending action alerts.
+                      </div>
+                    ) : (
+                      notifications.map((n) => (
+                        <button
+                          key={n.id}
+                          onClick={() => {
+                            setActiveModule(n.module);
+                            setNotifOpen(false);
+                          }}
+                          className="flex w-full items-start justify-between gap-2 rounded-xl bg-white/[0.04] p-3 text-left ring-1 ring-white/10 transition hover:bg-amber-400/10"
+                        >
+                          <div className="flex items-start gap-2.5">
+                            <AlertTriangle
+                              className={`mt-0.5 h-4 w-4 shrink-0 ${
+                                n.severity === 'rose'
+                                  ? 'text-rose-400'
+                                  : n.severity === 'amber'
+                                  ? 'text-amber-400'
+                                  : 'text-sky-400'
+                              }`}
+                            />
+                            <div>
+                              <div className="text-xs font-extrabold text-white">{n.title}</div>
+                              <div className="mt-0.5 text-[11px] text-slate-400">{n.detail}</div>
+                            </div>
+                          </div>
+                          <ArrowRight className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400" />
+                        </button>
+                      ))
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
 
             {/* Instant 5-Role Switcher */}
-            <div className="flex items-center gap-2 rounded-xl border border-amber-400/30 bg-[#101729] px-3 py-1.5">
-              <Users className="h-4 w-4 text-amber-400" />
+            <div className="flex items-center gap-2 rounded-xl border border-amber-400/30 bg-[#101729] px-2.5 py-1.5">
+              <Users className="h-4 w-4 text-amber-500" />
               <select
                 aria-label="Switch Active Team Role"
                 value={currentRole}
@@ -425,8 +682,8 @@ const AppShell: React.FC = () => {
                 className="cursor-pointer bg-[#101729] text-xs font-bold text-white focus:outline-hidden sm:text-sm"
               >
                 {ROLE_ORDER.map((r) => (
-                  <option key={r} value={r} className="bg-[#0b1120] text-white">
-                    {ROLE_PROFILES[r].title} ({ROLE_PROFILES[r].localTitle})
+                  <option key={r} value={r}>
+                    {ROLE_PROFILES[r].title}
                   </option>
                 ))}
               </select>
@@ -434,11 +691,11 @@ const AppShell: React.FC = () => {
 
             <button
               onClick={() => setCloudModalOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-400/30 bg-emerald-500/15 px-3 py-2 text-xs font-bold text-emerald-300 transition hover:bg-emerald-500/25"
+              className="hidden items-center gap-1.5 rounded-xl border border-emerald-500/30 bg-emerald-500/15 px-3 py-2 text-xs font-bold text-emerald-500 transition hover:bg-emerald-500/25 sm:inline-flex"
               title={`Last backup: ${state.lastBackupAt}`}
             >
               <ShieldCheck className="h-4 w-4" />
-              <span className="hidden sm:inline">Cloud Safe</span>
+              <span className="hidden xl:inline">Cloud Safe</span>
             </button>
           </div>
         </header>
@@ -450,7 +707,7 @@ const AppShell: React.FC = () => {
         </main>
 
         {/* Mobile Bottom Tab Bar */}
-        <nav className="no-print fixed inset-x-0 bottom-0 z-20 flex items-center justify-around border-t border-white/10 bg-[#080d1a]/95 px-2 py-2 shadow-2xl backdrop-blur-md lg:hidden">
+        <nav className="light-topbar no-print fixed inset-x-0 bottom-0 z-20 flex items-center justify-around border-t border-white/10 bg-[#080d1a]/95 px-2 py-2 shadow-2xl backdrop-blur-md lg:hidden">
           {visibleNav.slice(0, 5).map((item) => {
             const active = activeModule === item.id;
             return (
@@ -476,7 +733,7 @@ const AppShell: React.FC = () => {
             className="fixed inset-0 bg-black/75 backdrop-blur-xs"
             onClick={() => setMobileMenuOpen(false)}
           />
-          <div className="relative z-10 flex w-80 flex-col justify-between border-r border-amber-400/20 bg-[#080d1a] p-4 text-white shadow-2xl">
+          <div className="light-sidebar relative z-10 flex w-80 flex-col justify-between border-r border-amber-400/20 bg-[#080d1a] p-4 text-white shadow-2xl">
             <div className="overflow-y-auto">
               <div className="mb-4 flex items-center justify-between border-b border-white/10 pb-4">
                 <div className="flex items-center gap-2.5">
@@ -485,13 +742,13 @@ const AppShell: React.FC = () => {
                   </div>
                   <div>
                     <div className="font-display text-sm font-extrabold">AL-REHMAN OPS</div>
-                    <div className="text-[11px] text-amber-300">Dubai • Pakistan Machinery</div>
+                    <div className="text-[11px] text-amber-500">Dubai • Pakistan Machinery</div>
                   </div>
                 </div>
                 <button
                   onClick={() => setMobileMenuOpen(false)}
                   aria-label="Close Sidebar"
-                  className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/15 bg-white/10 text-white hover:bg-amber-400 hover:text-slate-950"
+                  className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/15 bg-white/10 hover:bg-amber-400 hover:text-slate-950"
                 >
                   <X className="h-4 w-4" />
                 </button>
@@ -503,7 +760,7 @@ const AppShell: React.FC = () => {
                   if (items.length === 0) return null;
                   return (
                     <div key={group}>
-                      <div className="mb-1.5 px-2 text-[10px] font-extrabold uppercase tracking-wider text-amber-300/60">
+                      <div className="mb-1.5 px-2 text-[10px] font-extrabold uppercase tracking-wider text-amber-500/80">
                         {group}
                       </div>
                       <div className="space-y-1">
@@ -543,7 +800,7 @@ const AppShell: React.FC = () => {
                 setMobileMenuOpen(false);
                 setShowRoleGate(true);
               }}
-              className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-amber-400/15 py-3 text-xs font-extrabold text-amber-300 ring-1 ring-amber-400/30"
+              className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-amber-400/15 py-3 text-xs font-extrabold text-amber-500 ring-1 ring-amber-400/30"
             >
               <LogOut className="h-4 w-4" />
               Switch Role / Login Screen
@@ -552,10 +809,76 @@ const AppShell: React.FC = () => {
         </div>
       )}
 
+      {/* Global Command Search Modal (Ctrl+K) */}
+      {searchOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-start justify-center bg-black/70 p-4 pt-20 backdrop-blur-xs"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setSearchOpen(false);
+          }}
+        >
+          <div className="dubai-card w-full max-w-xl overflow-hidden rounded-2xl shadow-2xl">
+            <div className="flex items-center gap-3 border-b border-white/10 px-4 py-3.5">
+              <Search className="h-5 w-5 text-amber-400" />
+              <input
+                autoFocus
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                placeholder="Search by Serial QR (PKM-2026...), Buyer, Container, or Factory..."
+                className="w-full bg-transparent text-sm font-medium outline-hidden"
+              />
+              <button
+                onClick={() => setSearchOpen(false)}
+                className="rounded-lg p-1 text-slate-400 hover:bg-white/10"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="max-h-80 overflow-y-auto p-3">
+              {!searchTerm.trim() ? (
+                <div className="p-4 text-center text-xs text-slate-400">
+                  Type a machine serial (e.g. <strong className="text-amber-400">PKM-2026</strong>),
+                  customer (<strong className="text-amber-400">Chenab</strong>), container (
+                  <strong className="text-amber-400">CMAU</strong>), or factory (
+                  <strong className="text-amber-400">Bodor</strong>).
+                </div>
+              ) : searchResults.length === 0 ? (
+                <div className="p-4 text-center text-xs text-slate-400">
+                  No matching records found for your role access level.
+                </div>
+              ) : (
+                <div className="space-y-1.5">
+                  {searchResults.map((res, i) => (
+                    <button
+                      key={i}
+                      onClick={() => {
+                        setActiveModule(res.module);
+                        setSearchOpen(false);
+                        setSearchTerm('');
+                      }}
+                      className="flex w-full items-center justify-between rounded-xl bg-white/[0.04] px-3.5 py-2.5 text-left ring-1 ring-white/10 transition hover:bg-amber-400/15"
+                    >
+                      <div>
+                        <div className="text-sm font-bold text-white">{res.title}</div>
+                        <div className="text-xs text-slate-400">{res.subtitle}</div>
+                      </div>
+                      <span className="rounded-full bg-amber-400/20 px-2.5 py-0.5 text-[10px] font-extrabold text-amber-400">
+                        {res.badge} →
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
       <FirebaseConfigModal open={cloudModalOpen} onClose={() => setCloudModalOpen(false)} />
 
       {toastMessage && (
-        <div className="no-print fixed bottom-20 right-4 z-50 flex items-center gap-2.5 rounded-2xl border border-amber-400/30 bg-[#0d1424] px-4 py-3 text-sm font-bold text-white shadow-2xl lg:bottom-6">
+        <div className="no-print fixed bottom-20 right-4 z-50 flex items-center gap-2.5 rounded-2xl border border-amber-400/35 bg-[#0d1424] px-4 py-3 text-sm font-bold text-white shadow-2xl lg:bottom-6">
           <CheckCircle2 className="h-4 w-4 text-emerald-400" />
           {toastMessage}
         </div>

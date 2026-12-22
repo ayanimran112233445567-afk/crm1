@@ -197,7 +197,7 @@ export const SalesCrmPage: React.FC = () => {
             return (
               <div
                 key={stage}
-                className="flex flex-col rounded-2xl border border-white/10 bg-[#0b1020]/90 p-3.5"
+                className="light-pipeline-col flex flex-col rounded-2xl border border-white/10 bg-[#0b1020]/90 p-3.5"
               >
                 <div className="mb-3 rounded-xl border border-white/10 bg-white/[0.04] p-3">
                   <div className="flex items-center justify-between">

@@ -4,6 +4,7 @@ import {
   ArrowRight,
   Calculator,
   CheckCircle2,
+  Edit3,
   FileText,
   FolderOpen,
   Lock,
@@ -12,6 +13,7 @@ import {
   Ship,
   Sliders,
   Upload,
+  X,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { ROLE_PROFILES } from '../data/roles';
@@ -32,11 +34,19 @@ export const ShippingCostPage: React.FC = () => {
     state,
     currentRole,
     advanceShipmentStage,
+    updateShipmentCosts,
     addImportDocument,
     receiveShipmentToGodown,
   } = useApp();
   const profile = ROLE_PROFILES[currentRole];
   const [tab, setTab] = useState<'tracking' | 'calculator' | 'vault'>('tracking');
+  const [editingShipId, setEditingShipId] = useState<string | null>(null);
+  const [costForm, setCostForm] = useState({
+    freightPkr: 0,
+    customsDutyPkr: 0,
+    clearingAgentPkr: 0,
+    truckRentPkr: 0,
+  });
 
   const [calcForeignPrice, setCalcForeignPrice] = useState(1795);
   const [calcCurrency, setCalcCurrency] = useState<CurrencyCode>('USD');
@@ -245,6 +255,24 @@ export const ShippingCostPage: React.FC = () => {
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">
+                    {profile.canSeeLandedCost && (
+                      <button
+                        onClick={() => {
+                          setEditingShipId(ship.id);
+                          setCostForm({
+                            freightPkr: ship.freightPkr,
+                            customsDutyPkr: ship.customsDutyPkr,
+                            clearingAgentPkr: ship.clearingAgentPkr,
+                            truckRentPkr: ship.truckRentPkr,
+                          });
+                        }}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.06] px-3 py-2 text-xs font-bold text-slate-200 hover:bg-white/15"
+                      >
+                        <Edit3 className="h-3.5 w-3.5 text-amber-400" />
+                        Edit Port Costs
+                      </button>
+                    )}
+
                     {ship.stage !== 'Cleared' && (
                       <button
                         onClick={() => advanceShipmentStage(ship.id)}
@@ -665,6 +693,87 @@ export const ShippingCostPage: React.FC = () => {
               );
             })}
           </div>
+        </div>
+      )}
+
+      {/* Edit Container Port Costs Modal */}
+      {editingShipId && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              updateShipmentCosts(editingShipId, costForm);
+              setEditingShipId(null);
+            }}
+            className="dubai-card w-full max-w-md rounded-3xl p-6 shadow-2xl"
+          >
+            <div className="mb-4 flex items-center justify-between">
+              <h3 className="font-display text-lg font-extrabold text-white">
+                Edit Container Port &amp; Customs Costs
+              </h3>
+              <button type="button" onClick={() => setEditingShipId(null)}>
+                <X className="h-5 w-5 text-slate-400" />
+              </button>
+            </div>
+            <div className="space-y-3">
+              <div>
+                <label className="text-xs font-bold text-slate-300">Ship / Air Freight (PKR)</label>
+                <input
+                  type="number"
+                  min={0}
+                  value={costForm.freightPkr}
+                  onChange={(e) => setCostForm({ ...costForm, freightPkr: Number(e.target.value) })}
+                  className="dubai-input mt-1 w-full rounded-xl px-3 py-2 text-sm font-bold tabular-nums"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-bold text-slate-300">Port Customs Duty &amp; Taxes (PKR)</label>
+                <input
+                  type="number"
+                  min={0}
+                  value={costForm.customsDutyPkr}
+                  onChange={(e) =>
+                    setCostForm({ ...costForm, customsDutyPkr: Number(e.target.value) })
+                  }
+                  className="dubai-input mt-1 w-full rounded-xl px-3 py-2 text-sm font-bold tabular-nums"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-bold text-slate-300">Clearing Agent &amp; Port Labor (PKR)</label>
+                <input
+                  type="number"
+                  min={0}
+                  value={costForm.clearingAgentPkr}
+                  onChange={(e) =>
+                    setCostForm({ ...costForm, clearingAgentPkr: Number(e.target.value) })
+                  }
+                  className="dubai-input mt-1 w-full rounded-xl px-3 py-2 text-sm font-bold tabular-nums"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-bold text-slate-300">Local Truck Rent to Warehouse (PKR)</label>
+                <input
+                  type="number"
+                  min={0}
+                  value={costForm.truckRentPkr}
+                  onChange={(e) => setCostForm({ ...costForm, truckRentPkr: Number(e.target.value) })}
+                  className="dubai-input mt-1 w-full rounded-xl px-3 py-2 text-sm font-bold tabular-nums"
+                />
+              </div>
+            </div>
+            <div className="mt-5 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setEditingShipId(null)}
+                className="rounded-xl px-4 py-2 text-sm font-semibold text-slate-400 hover:bg-white/10"
+              >
+                Cancel
+              </button>
+              <button type="submit" className="btn-gold rounded-xl px-5 py-2 text-sm font-extrabold">
+                Save &amp; Recalculate
+              </button>
+            </div>
+          </form>
         </div>
       )}
     </div>
