@@ -257,7 +257,26 @@ export interface DailyExpense {
   paidBy: string;
 }
 
+export interface CompanyProfile {
+  name: string;
+  shortBrand: string;
+  hubSubtitle: string;
+  address: string;
+  phone: string;
+  ntnNumber: string;
+}
+
+export interface AuditLogEntry {
+  id: string;
+  timestamp: string;
+  actorName: string;
+  actorRole: UserRole;
+  action: string;
+  module: ModuleId;
+}
+
 export interface AppState {
+  company: CompanyProfile;
   exchangeRates: ExchangeRates;
   suppliers: ForeignSupplier[];
   purchaseOrders: PurchaseOrder[];
@@ -270,5 +289,6 @@ export interface AppState {
   setupSignOffs: SetupSignOff[];
   repairTickets: RepairTicket[];
   expenses: DailyExpense[];
+  auditLogs: AuditLogEntry[];
   lastBackupAt: string;
 }

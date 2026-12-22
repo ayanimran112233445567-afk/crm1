@@ -1,5 +1,6 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
+  Activity,
   AlertTriangle,
   ArrowRight,
   ArrowUpRight,
@@ -13,6 +14,7 @@ import {
   FileSpreadsheet,
   Globe,
   ListChecks,
+  ShieldCheck,
   Ship,
   TrendingUp,
   Warehouse,
@@ -34,6 +36,7 @@ interface Props {
 
 export const OwnerDashboardPage: React.FC<Props> = ({ onNavigate }) => {
   const { state, advanceShipmentStage, notify } = useApp();
+  const [selectedMonthIdx, setSelectedMonthIdx] = useState(5); // Dec (current month)
 
   // 1. Godown Stock
   const godownMachines = state.machines.filter(
@@ -114,7 +117,7 @@ export const OwnerDashboardPage: React.FC<Props> = ({ onNavigate }) => {
 
   const handleExportCsv = () => {
     const rows = [
-      ['Al-Rehman Heavy Machinery — Executive Monthly Financial Summary'],
+      [`${state.company.name} — Executive Monthly Financial Summary (${state.company.ntnNumber})`],
       ['Metric', 'Amount (PKR)'],
       ['Godown Inventory Landed Value', String(godownValuePkr)],
       ['In-Transit / Port Cargo Value', String(inTransitValuePkr)],
@@ -779,42 +782,205 @@ export const OwnerDashboardPage: React.FC<Props> = ({ onNavigate }) => {
         </div>
       </div>
 
-      {/* Recent Daily Ledger */}
-      <div className="dubai-card rounded-2xl p-5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h3 className="font-display text-base font-extrabold text-white">
-              Recent Daily Expense Ledger
-            </h3>
-            <p className="text-xs text-slate-400">
-              Rent, staff salaries, electricity &amp; mechanic travel
-            </p>
-          </div>
-          <button
-            onClick={() => onNavigate('expenses')}
-            className="btn-gold rounded-xl px-3.5 py-1.5 text-xs font-extrabold"
-          >
-            + Add Expense
-          </button>
-        </div>
-        <div className="mt-3 divide-y divide-white/10 text-xs">
-          {state.expenses.slice(0, 4).map((exp) => (
-            <div key={exp.id} className="flex items-center justify-between py-3">
+      {/* 6-Month BMA-Style Institutional Financial Trend Chart */}
+      {(() => {
+        const monthlySeries = [
+          { month: 'Jul', rev: 8800000, cost: 7200000, exp: 760000 },
+          { month: 'Aug', rev: 11200000, cost: 9050000, exp: 810000 },
+          { month: 'Sep', rev: 9600000, cost: 7850000, exp: 790000 },
+          { month: 'Oct', rev: 14100000, cost: 11300000, exp: 840000 },
+          { month: 'Nov', rev: 12400000, cost: 9950000, exp: 825000 },
+          {
+            month: 'Dec',
+            rev: totalSalesRevenuePkr,
+            cost: totalSoldLandedCostPkr,
+            exp: totalOfficeExpensesPkr,
+          },
+        ];
+        const peakRev = Math.max(...monthlySeries.map((m) => m.rev), 1);
+        const focused = monthlySeries[selectedMonthIdx] ?? monthlySeries[5];
+        const focusedProfit = focused.rev - focused.cost - focused.exp;
+        const collectionRate = Math.round(
+          (state.deals.reduce(
+            (s, d) => s + d.installments.reduce((x, i) => x + i.paidAmountPkr, 0),
+            0
+          ) /
+            Math.max(
+              1,
+              state.deals.reduce(
+                (s, d) => s + d.installments.reduce((x, i) => x + i.amountPkr, 0),
+                0
+              )
+            )) *
+            100
+        );
+
+        return (
+          <div className="dubai-card rounded-2xl p-6">
+            <div className="flex flex-wrap items-start justify-between gap-4">
               <div>
-                <div className="font-bold text-white">{exp.description}</div>
-                <div className="mt-0.5 text-slate-400">
-                  {exp.date} •{' '}
-                  <span className="rounded bg-white/[0.08] px-1.5 py-0.5 font-semibold text-amber-200">
-                    {exp.category}
-                  </span>{' '}
-                  • Paid by {exp.paidBy}
+                <div className="flex items-center gap-2">
+                  <Activity className="h-4 w-4 text-amber-400" />
+                  <h2 className="font-display text-base font-extrabold text-white">
+                    6-Month Financial Performance &amp; Margin Analytics (Jul – Dec)
+                  </h2>
+                </div>
+                <p className="mt-0.5 text-xs text-slate-400">
+                  Click any month bar to inspect Revenue, Real Landed Cost &amp; Net Profit
+                </p>
+              </div>
+
+              <div className="flex flex-wrap gap-2 text-xs tabular-nums">
+                <div className="rounded-xl bg-white/[0.05] px-3 py-1.5 ring-1 ring-white/10">
+                  <span className="text-slate-400">Focused ({focused.month}): </span>
+                  <strong className="text-sky-400">Rev {formatLakhCrore(focused.rev)}</strong>
+                  <span className="mx-1.5 text-slate-600">•</span>
+                  <strong className="text-emerald-400">
+                    Profit {formatLakhCrore(focusedProfit)}
+                  </strong>
+                </div>
+                <div className="rounded-xl bg-emerald-500/15 px-3 py-1.5 font-bold text-emerald-400 ring-1 ring-emerald-400/30">
+                  Cash Collection Rate: {collectionRate}%
                 </div>
               </div>
-              <span className="font-extrabold text-rose-400 tabular-nums">
-                -{formatPKR(exp.amountPkr)}
+            </div>
+
+            <div className="mt-6 grid grid-cols-6 items-end gap-3 sm:gap-5">
+              {monthlySeries.map((m, idx) => {
+                const revH = Math.max(12, Math.round((m.rev / peakRev) * 140));
+                const costH = Math.max(10, Math.round((m.cost / peakRev) * 140));
+                const profit = Math.max(0, m.rev - m.cost - m.exp);
+                const profH = Math.max(8, Math.round((profit / peakRev) * 140));
+                const isSelected = idx === selectedMonthIdx;
+
+                return (
+                  <button
+                    key={m.month}
+                    onClick={() => setSelectedMonthIdx(idx)}
+                    className={`group flex flex-col items-center rounded-2xl p-2 transition ${
+                      isSelected
+                        ? 'bg-amber-400/15 ring-1 ring-amber-400/45'
+                        : 'hover:bg-white/[0.04]'
+                    }`}
+                  >
+                    <div className="flex h-36 items-end gap-1 sm:gap-1.5">
+                      <div
+                        style={{ height: `${revH}px` }}
+                        className="w-3 rounded-t-md bg-gradient-to-t from-blue-600 to-sky-400 transition-all sm:w-4"
+                        title={`Revenue: ${formatLakhCrore(m.rev)}`}
+                      />
+                      <div
+                        style={{ height: `${costH}px` }}
+                        className="w-3 rounded-t-md bg-gradient-to-t from-amber-600 to-amber-300 transition-all sm:w-4"
+                        title={`Landed Cost: ${formatLakhCrore(m.cost)}`}
+                      />
+                      <div
+                        style={{ height: `${profH}px` }}
+                        className="w-3 rounded-t-md bg-gradient-to-t from-emerald-600 to-emerald-400 transition-all sm:w-4"
+                        title={`Net Profit: ${formatLakhCrore(profit)}`}
+                      />
+                    </div>
+                    <span
+                      className={`mt-2 text-xs font-extrabold ${
+                        isSelected ? 'text-amber-300' : 'text-slate-400'
+                      }`}
+                    >
+                      {m.month}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="mt-4 flex flex-wrap items-center justify-center gap-5 border-t border-white/10 pt-3 text-[11px] font-semibold text-slate-400">
+              <span className="flex items-center gap-1.5">
+                <span className="h-2.5 w-2.5 rounded-sm bg-sky-400" />
+                Sales Revenue
+              </span>
+              <span className="flex items-center gap-1.5">
+                <span className="h-2.5 w-2.5 rounded-sm bg-amber-400" />
+                Real Landed Cost
+              </span>
+              <span className="flex items-center gap-1.5">
+                <span className="h-2.5 w-2.5 rounded-sm bg-emerald-400" />
+                Clean Net Profit
               </span>
             </div>
-          ))}
+          </div>
+        );
+      })()}
+
+      {/* Bottom Row: Live Staff Activity Audit Trail + Recent Daily Ledger */}
+      <div className="grid gap-6 lg:grid-cols-12">
+        <div className="dubai-card rounded-2xl p-5 lg:col-span-6">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <ShieldCheck className="h-4 w-4 text-emerald-400" />
+              <h3 className="font-display text-base font-extrabold text-white">
+                Live Staff Activity Audit Log
+              </h3>
+            </div>
+            <span className="rounded-full bg-white/[0.06] px-2.5 py-0.5 text-[10px] font-bold uppercase text-amber-300">
+              Accountability Trail
+            </span>
+          </div>
+          <p className="mt-0.5 text-xs text-slate-400">
+            Every payment, shipment update, and expense is automatically logged with staff identity
+          </p>
+          <div className="mt-3 divide-y divide-white/10 text-xs">
+            {(state.auditLogs ?? []).slice(0, 5).map((log) => (
+              <div key={log.id} className="flex items-start justify-between gap-3 py-2.5">
+                <div>
+                  <div className="font-bold text-white">{log.action}</div>
+                  <div className="mt-0.5 text-slate-400">
+                    <span className="font-semibold text-amber-300">{log.actorName}</span> (
+                    {log.actorRole})
+                  </div>
+                </div>
+                <span className="shrink-0 font-mono-code text-[10px] text-slate-400">
+                  {log.timestamp}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div className="dubai-card rounded-2xl p-5 lg:col-span-6">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="font-display text-base font-extrabold text-white">
+                Recent Daily Expense Ledger
+              </h3>
+              <p className="text-xs text-slate-400">
+                Rent, staff salaries, electricity &amp; mechanic travel
+              </p>
+            </div>
+            <button
+              onClick={() => onNavigate('expenses')}
+              className="btn-gold rounded-xl px-3.5 py-1.5 text-xs font-extrabold"
+            >
+              + Add Expense
+            </button>
+          </div>
+          <div className="mt-3 divide-y divide-white/10 text-xs">
+            {state.expenses.slice(0, 5).map((exp) => (
+              <div key={exp.id} className="flex items-center justify-between py-2.5">
+                <div>
+                  <div className="font-bold text-white">{exp.description}</div>
+                  <div className="mt-0.5 text-slate-400">
+                    {exp.date} •{' '}
+                    <span className="rounded bg-white/[0.08] px-1.5 py-0.5 font-semibold text-amber-200">
+                      {exp.category}
+                    </span>{' '}
+                    • {exp.paidBy}
+                  </div>
+                </div>
+                <span className="font-extrabold text-rose-400 tabular-nums">
+                  -{formatPKR(exp.amountPkr)}
+                </span>
+              </div>
+            ))}
+          </div>
         </div>
       </div>
     </div>

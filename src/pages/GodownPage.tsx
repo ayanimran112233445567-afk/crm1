@@ -516,7 +516,7 @@ export const GodownPage: React.FC = () => {
                 <QRCodeBox value={scannedMachine.serialNumber} size={96} />
                 <div className="min-w-0">
                   <div className="text-[10px] font-extrabold uppercase tracking-wider text-amber-700">
-                    Al-Rehman Heavy Machinery
+                    {state.company.name}
                   </div>
                   <div className="font-mono-code mt-0.5 text-base font-extrabold text-slate-900">
                     {scannedMachine.serialNumber}

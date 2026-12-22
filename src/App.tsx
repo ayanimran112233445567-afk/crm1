@@ -16,6 +16,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Search,
+  Settings,
   ShieldCheck,
   Ship,
   Sun,
@@ -31,6 +32,8 @@ import { ModuleId, UserRole } from './types';
 import { PrivacyLockBanner } from './components/PrivacyLockBanner';
 import { RoleLoginScreen } from './components/RoleLoginScreen';
 import { FirebaseConfigModal } from './components/FirebaseConfigModal';
+import { CompanySettingsModal } from './components/CompanySettingsModal';
+import { MarketTickerBar } from './components/MarketTickerBar';
 import { OwnerDashboardPage } from './pages/OwnerDashboardPage';
 import { OverviewGuidePage } from './pages/OverviewGuidePage';
 import { ForeignBuyingPage } from './pages/ForeignBuyingPage';
@@ -149,6 +152,7 @@ const AppShell: React.FC = () => {
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [cloudModalOpen, setCloudModalOpen] = useState(false);
+  const [brandingModalOpen, setBrandingModalOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [notifOpen, setNotifOpen] = useState(false);
@@ -381,10 +385,10 @@ const AppShell: React.FC = () => {
                 </div>
                 <div className="min-w-0">
                   <div className="font-display truncate text-sm font-extrabold tracking-wider text-white">
-                    AL-REHMAN <span className="gold-gradient-text">OPS</span>
+                    {state.company.shortBrand} <span className="gold-gradient-text">OPS</span>
                   </div>
                   <div className="truncate text-[11px] font-semibold text-slate-400">
-                    Dubai • Pakistan Machinery
+                    {state.company.hubSubtitle}
                   </div>
                 </div>
               </div>
@@ -486,6 +490,18 @@ const AppShell: React.FC = () => {
 
           {/* Sidebar Footer */}
           <div className="space-y-2 border-t border-white/10 p-3">
+            {currentRole === 'owner' && (
+              <button
+                onClick={() => setBrandingModalOpen(true)}
+                className="flex w-full items-center justify-between rounded-xl border border-amber-400/25 bg-amber-400/10 px-3 py-2 text-xs font-bold text-amber-400 transition hover:bg-amber-400/20"
+              >
+                <span className="flex items-center gap-2">
+                  <Settings className="h-3.5 w-3.5" />
+                  Company Branding
+                </span>
+                <span className="text-[10px] uppercase">White-Label</span>
+              </button>
+            )}
             <button
               onClick={() => setCloudModalOpen(true)}
               className="flex w-full items-center justify-between rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-2.5 text-xs font-bold text-emerald-500 transition hover:bg-emerald-500/20"
@@ -510,6 +526,7 @@ const AppShell: React.FC = () => {
 
       {/* Main Content Column */}
       <div className="flex min-w-0 flex-1 flex-col">
+        <MarketTickerBar />
         {/* Top Utility Header */}
         <header className="light-topbar no-print sticky top-0 z-30 flex flex-wrap items-center justify-between gap-3 border-b border-white/10 bg-[#080d1a]/95 px-4 py-3 backdrop-blur-md sm:px-6">
           <div className="flex items-center gap-2.5">
@@ -876,6 +893,10 @@ const AppShell: React.FC = () => {
       )}
 
       <FirebaseConfigModal open={cloudModalOpen} onClose={() => setCloudModalOpen(false)} />
+      <CompanySettingsModal
+        open={brandingModalOpen}
+        onClose={() => setBrandingModalOpen(false)}
+      />
 
       {toastMessage && (
         <div className="no-print fixed bottom-20 right-4 z-50 flex items-center gap-2.5 rounded-2xl border border-amber-400/35 bg-[#0d1424] px-4 py-3 text-sm font-bold text-white shadow-2xl lg:bottom-6">

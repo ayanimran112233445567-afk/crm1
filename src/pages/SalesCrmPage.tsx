@@ -30,6 +30,7 @@ export const SalesCrmPage: React.FC = () => {
   const { state, addDeal, advanceDealStage, recordInstallmentPayment, notify } = useApp();
   const [tab, setTab] = useState<'pipeline' | 'ratesheet' | 'installments'>('pipeline');
   const [showAddLead, setShowAddLead] = useState(false);
+  const [statementDeal, setStatementDeal] = useState<CustomerDeal | null>(null);
 
   const [selectedDealId, setSelectedDealId] = useState(state.deals[2]?.id ?? state.deals[0]?.id ?? '');
   const [quoteDiscount, setQuoteDiscount] = useState(0);
@@ -79,7 +80,7 @@ export const SalesCrmPage: React.FC = () => {
   const buildWhatsAppQuoteUrl = () => {
     if (!selectedDeal) return '#';
     const text = [
-      `*OFFICIAL RATE SHEET — AL-REHMAN HEAVY MACHINERY*`,
+      `*OFFICIAL RATE SHEET — ${state.company.name}*`,
       `Dear ${selectedDeal.customerName} (${selectedDeal.companyName}),`,
       ``,
       `*Machine:* ${selectedDeal.machineModel}`,
@@ -359,10 +360,10 @@ export const SalesCrmPage: React.FC = () => {
                 </div>
                 <div>
                   <h2 className="font-display text-xl font-extrabold tracking-tight text-slate-900">
-                    AL-REHMAN HEAVY MACHINERY GROUP
+                    {state.company.name}
                   </h2>
                   <p className="text-xs text-slate-500">
-                    Dubai • Lahore Sundar Industrial Estate — Importers of CNC &amp; Heavy Plant
+                    {state.company.address} • {state.company.phone} • {state.company.ntnNumber}
                   </p>
                 </div>
               </div>
@@ -469,14 +470,23 @@ export const SalesCrmPage: React.FC = () => {
                       {deal.machineModel} • Plan: <strong className="text-slate-200">{deal.paymentPlan}</strong>
                     </p>
                   </div>
-                  <div className="text-right tabular-nums">
-                    <div className="text-xs text-slate-400">
-                      Collected {formatLakhCrore(totalPaid)} /{' '}
-                      {formatLakhCrore(deal.finalDealPricePkr)} ({pct}%)
+                  <div className="flex flex-wrap items-center gap-3 text-right tabular-nums">
+                    <div>
+                      <div className="text-xs text-slate-400">
+                        Collected {formatLakhCrore(totalPaid)} /{' '}
+                        {formatLakhCrore(deal.finalDealPricePkr)} ({pct}%)
+                      </div>
+                      <div className="text-base font-extrabold text-rose-400">
+                        Pending: {formatPKR(pending)}
+                      </div>
                     </div>
-                    <div className="text-base font-extrabold text-rose-400">
-                      Pending: {formatPKR(pending)}
-                    </div>
+                    <button
+                      onClick={() => setStatementDeal(deal)}
+                      className="btn-gold inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-extrabold"
+                    >
+                      <Printer className="h-3.5 w-3.5" />
+                      Receipt / Statement
+                    </button>
                   </div>
                 </div>
 
@@ -549,6 +559,126 @@ export const SalesCrmPage: React.FC = () => {
               </div>
             );
           })}
+        </div>
+      )}
+
+      {/* Official Printable Payment Receipt & Account Statement Modal */}
+      {statementDeal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs">
+          <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-3xl bg-white p-6 text-slate-900 shadow-2xl ring-2 ring-amber-400/50">
+            <div className="no-print mb-4 flex items-center justify-between border-b border-slate-200 pb-3">
+              <span className="text-xs font-extrabold uppercase tracking-wider text-amber-700">
+                Official Customer Payment Statement &amp; Receipt
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => window.print()}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-extrabold text-white hover:bg-blue-600"
+                >
+                  <Printer className="h-3.5 w-3.5" />
+                  Print / Save PDF
+                </button>
+                <button
+                  onClick={() => setStatementDeal(null)}
+                  className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-start justify-between gap-4 border-b-2 border-slate-900 pb-4">
+              <div>
+                <h2 className="font-display text-lg font-extrabold text-slate-900">
+                  {state.company.name}
+                </h2>
+                <p className="text-xs text-slate-500">{state.company.address}</p>
+                <p className="text-xs text-slate-500">
+                  Tel: {state.company.phone} • {state.company.ntnNumber}
+                </p>
+              </div>
+              <div className="text-right">
+                <span className="rounded-md bg-slate-900 px-2.5 py-1 text-[11px] font-extrabold uppercase text-amber-400">
+                  Statement of Account
+                </span>
+                <div className="mt-1 text-xs text-slate-500">
+                  Issued: {new Date().toISOString().split('T')[0]}
+                </div>
+              </div>
+            </div>
+
+            <div className="mt-4 grid gap-3 rounded-xl bg-slate-50 p-3.5 text-xs sm:grid-cols-2">
+              <div>
+                <div className="font-bold uppercase text-slate-400">Customer Account</div>
+                <div className="mt-0.5 text-sm font-extrabold text-slate-900">
+                  {statementDeal.companyName}
+                </div>
+                <div className="text-slate-600">
+                  {statementDeal.customerName} • {statementDeal.city} • {statementDeal.phone}
+                </div>
+              </div>
+              <div>
+                <div className="font-bold uppercase text-slate-400">Machinery Asset</div>
+                <div className="mt-0.5 font-bold text-slate-900">{statementDeal.machineModel}</div>
+                <div className="font-mono-code text-slate-600">
+                  Serial: {statementDeal.serialNumber ?? 'Assigned on Dispatch'} •{' '}
+                  {statementDeal.paymentPlan}
+                </div>
+              </div>
+            </div>
+
+            <table className="mt-4 w-full text-left text-xs">
+              <thead className="border-y border-slate-200 bg-slate-100 font-extrabold uppercase text-slate-600">
+                <tr>
+                  <th className="px-3 py-2.5">Installment / Milestone</th>
+                  <th className="px-3 py-2.5">Due Date</th>
+                  <th className="px-3 py-2.5 text-right">Amount</th>
+                  <th className="px-3 py-2.5 text-right">Paid</th>
+                  <th className="px-3 py-2.5 text-right">Status</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-200 tabular-nums">
+                {statementDeal.installments.map((inst) => (
+                  <tr key={inst.id}>
+                    <td className="px-3 py-2.5 font-bold text-slate-900">{inst.label}</td>
+                    <td className="px-3 py-2.5 text-slate-600">{inst.dueDate}</td>
+                    <td className="px-3 py-2.5 text-right font-semibold">
+                      {formatPKR(inst.amountPkr)}
+                    </td>
+                    <td className="px-3 py-2.5 text-right font-bold text-emerald-700">
+                      {formatPKR(inst.paidAmountPkr)}
+                    </td>
+                    <td className="px-3 py-2.5 text-right font-extrabold">{inst.status}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+
+            {(() => {
+              const paidSum = statementDeal.installments.reduce((s, i) => s + i.paidAmountPkr, 0);
+              const dueSum = Math.max(0, statementDeal.finalDealPricePkr - paidSum);
+              return (
+                <div className="mt-4 grid grid-cols-3 gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-center tabular-nums">
+                  <div>
+                    <div className="text-[10px] font-bold uppercase text-slate-500">Total Deal</div>
+                    <div className="text-sm font-extrabold text-slate-900">
+                      {formatPKR(statementDeal.finalDealPricePkr)}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-[10px] font-bold uppercase text-emerald-700">Total Paid</div>
+                    <div className="text-sm font-extrabold text-emerald-700">
+                      {formatPKR(paidSum)}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-[10px] font-bold uppercase text-rose-700">Balance Due</div>
+                    <div className="text-sm font-extrabold text-rose-700">{formatPKR(dueSum)}</div>
+                  </div>
+                </div>
+              );
+            })()}
+          </div>
         </div>
       )}
 

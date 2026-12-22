@@ -1,6 +1,15 @@
 import { AppState } from '../types';
 
 export const INITIAL_APP_STATE: AppState = {
+  company: {
+    name: 'AL-REHMAN HEAVY MACHINERY GROUP',
+    shortBrand: 'AL-REHMAN',
+    hubSubtitle: 'Dubai • Pakistan Machinery',
+    address: 'Plot 44-B, Sundar Industrial Estate, Lahore, Pakistan',
+    phone: '+92 300 8421900',
+    ntnNumber: 'NTN-4189204-7',
+  },
+
   exchangeRates: {
     USD: 278.5,
     CNY: 38.6,
@@ -790,5 +799,40 @@ export const INITIAL_APP_STATE: AppState = {
     },
   ],
 
-  lastBackupAt: '2026-12-09 06:00 PKT',
+  auditLogs: [
+    {
+      id: 'aud-1',
+      timestamp: 'Today, 10:42 AM',
+      actorName: 'Usman Tariq',
+      actorRole: 'sales',
+      action: 'Sent official Rate Sheet (Rs. 92.00 Lakh) to Gujranwala PolyPlast Industries',
+      module: 'sales',
+    },
+    {
+      id: 'aud-2',
+      timestamp: 'Today, 09:55 AM',
+      actorName: 'Salman Qureshi',
+      actorRole: 'importer',
+      action: 'Uploaded Bill of Lading for Container CMAU-519032-7 (Karachi Port KICT)',
+      module: 'shipping',
+    },
+    {
+      id: 'aud-3',
+      timestamp: 'Yesterday, 05:18 PM',
+      actorName: 'Muhammad Rashid',
+      actorRole: 'godown',
+      action: 'Dispatched Bodor F3015 Fiber Laser (PKM-2026-FL-002) to Faisalabad',
+      module: 'godown',
+    },
+    {
+      id: 'aud-4',
+      timestamp: 'Yesterday, 02:30 PM',
+      actorName: 'Ustad Tariq Mehmood',
+      actorRole: 'technician',
+      action: 'Assigned to warranty repair ticket REP-2026-041 (Sialkot Surgical & Steel)',
+      module: 'service',
+    },
+  ],
+
+  lastBackupAt: '2026-12-22 06:00 PKT',
 };

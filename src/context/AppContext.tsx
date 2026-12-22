@@ -2,6 +2,8 @@ import React, { createContext, useContext, useEffect, useState } from 'react';
 import { doc, getDoc, setDoc } from 'firebase/firestore';
 import {
   AppState,
+  AuditLogEntry,
+  CompanyProfile,
   CustomerDeal,
   DailyExpense,
   ExchangeRates,
@@ -9,6 +11,7 @@ import {
   ImportDocument,
   MachineStatus,
   MachineUnit,
+  ModuleId,
   OverseasPayment,
   PipelineStage,
   PurchaseOrder,
@@ -39,6 +42,7 @@ interface AppContextValue {
   firebaseStatus: 'demo' | 'connected' | 'syncing';
   toastMessage: string | null;
   notify: (msg: string) => void;
+  updateCompanyProfile: (company: CompanyProfile) => void;
   updateExchangeRates: (rates: Pick<ExchangeRates, 'USD' | 'CNY' | 'EUR'>) => void;
   triggerCloudBackup: () => void;
   resetDemoData: () => void;
@@ -84,7 +88,13 @@ function loadInitialState(): AppState {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
-      return JSON.parse(raw) as AppState;
+      const parsed = JSON.parse(raw) as Partial<AppState>;
+      return {
+        ...INITIAL_APP_STATE,
+        ...parsed,
+        company: { ...INITIAL_APP_STATE.company, ...(parsed.company ?? {}) },
+        auditLogs: parsed.auditLogs ?? INITIAL_APP_STATE.auditLogs,
+      };
     }
   } catch {
     // fallback to initial sample data
@@ -110,6 +120,32 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   const notify = (msg: string) => setToastMessage(msg);
+
+  const appendAudit = (prev: AppState, action: string, module: ModuleId): AuditLogEntry[] => {
+    const actor = ROLE_PROFILES[currentRole];
+    const stamp = new Date().toLocaleTimeString('en-US', {
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+    const entry: AuditLogEntry = {
+      id: `aud-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+      timestamp: `Today, ${stamp}`,
+      actorName: actor.userName,
+      actorRole: currentRole,
+      action,
+      module,
+    };
+    return [entry, ...(prev.auditLogs ?? [])].slice(0, 25);
+  };
+
+  const updateCompanyProfile = (company: CompanyProfile) => {
+    setState((prev) => ({
+      ...prev,
+      company,
+      auditLogs: appendAudit(prev, `Updated company branding to "${company.name}"`, 'dashboard'),
+    }));
+    notify(`White-label branding updated to ${company.name}`);
+  };
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
@@ -218,6 +254,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const advanceShipmentStage = (shipmentId: string) => {
+    const target = state.shipments.find((s) => s.id === shipmentId);
     setState((prev) => ({
       ...prev,
       shipments: prev.shipments.map((s) => {
@@ -225,6 +262,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         const idx = SHIPMENT_STAGES.indexOf(s.stage);
         return { ...s, stage: SHIPMENT_STAGES[Math.min(idx + 1, SHIPMENT_STAGES.length - 1)] };
       }),
+      auditLogs: appendAudit(
+        prev,
+        `Advanced port clearance for container ${target?.containerNo ?? shipmentId}`,
+        'shipping'
+      ),
     }));
     notify('Shipment port status updated!');
   };
@@ -352,6 +394,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     method: 'Cash' | 'Bank Transfer' | 'Cheque'
   ) => {
     const today = new Date().toISOString().split('T')[0];
+    const targetDeal = state.deals.find((d) => d.id === dealId);
     setState((prev) => ({
       ...prev,
       deals: prev.deals.map((d) => {
@@ -371,6 +414,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           }),
         };
       }),
+      auditLogs: appendAudit(
+        prev,
+        `Recorded Rs. ${amountPkr.toLocaleString('en-PK')} payment from ${targetDeal?.companyName ?? 'buyer'} (${method})`,
+        'sales'
+      ),
     }));
     notify('Customer payment recorded & balance updated!');
   };
@@ -440,6 +488,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setState((prev) => ({
       ...prev,
       expenses: [{ ...expense, id: `exp-${Date.now()}` }, ...prev.expenses],
+      auditLogs: appendAudit(
+        prev,
+        `Logged Rs. ${expense.amountPkr.toLocaleString('en-PK')} expense (${expense.category})`,
+        'expenses'
+      ),
     }));
     notify(`Expense added: ${expense.description}`);
   };
@@ -470,6 +523,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         firebaseStatus,
         toastMessage,
         notify,
+        updateCompanyProfile,
         updateExchangeRates,
         triggerCloudBackup,
         resetDemoData,
