@@ -29,12 +29,26 @@ export const RoleLoginScreen: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [showDemoDrawer, setShowDemoDrawer] = useState(false);
 
+  const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    const trimmedEmail = email.trim();
+    const trimmedPassword = password.trim();
+
+    if (!trimmedEmail || !trimmedPassword) {
+      setError('Please enter both your staff email address and password.');
+      return;
+    }
+    if (!EMAIL_REGEX.test(trimmedEmail)) {
+      setError('Please enter a valid corporate email address (e.g., owner@alrehmanmachinery.pk).');
+      return;
+    }
+
     setLoading(true);
     try {
-      await signInStaff(email, password);
+      await signInStaff(trimmedEmail, trimmedPassword);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Sign-in failed. Please check credentials.');
     } finally {
@@ -152,7 +166,7 @@ export const RoleLoginScreen: React.FC = () => {
             </p>
           </div>
 
-          <form onSubmit={handleSubmit} className="space-y-4">
+          <form onSubmit={handleSubmit} noValidate className="space-y-4">
             <div>
               <label className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-400">
                 Staff Email Address

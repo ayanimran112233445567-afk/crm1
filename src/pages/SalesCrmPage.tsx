@@ -1,16 +1,21 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
+  AlertCircle,
   ArrowLeft,
   ArrowRight,
   BellRing,
   Building2,
   CheckCircle2,
   CreditCard,
+  Edit3,
   FileSpreadsheet,
+  GripVertical,
   MessageCircle,
   Plus,
   Printer,
+  Search,
   ShieldCheck,
+  Trash2,
   Users,
   X,
 } from 'lucide-react';
@@ -28,10 +33,23 @@ const PIPELINE_STAGES: PipelineStage[] = [
 ];
 
 export const SalesCrmPage: React.FC = () => {
-  const { state, addDeal, advanceDealStage, recordInstallmentPayment, notify } = useApp();
+  const { state, addDeal, updateDeal, deleteDeal, advanceDealStage, recordInstallmentPayment, notify } =
+    useApp();
   const [tab, setTab] = useState<'pipeline' | 'ratesheet' | 'installments'>('pipeline');
   const [showAddLead, setShowAddLead] = useState(false);
+  const [editingDealId, setEditingDealId] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
   const [statementDeal, setStatementDeal] = useState<CustomerDeal | null>(null);
+
+  // Pipeline search, filter, sort & drag-and-drop states
+  const [searchQuery, setSearchQuery] = useState('');
+  const [stageFilter, setStageFilter] = useState<'All' | PipelineStage>('All');
+  const [sortBy, setSortBy] = useState<'newest' | 'value-desc' | 'value-asc' | 'company-asc'>(
+    'newest'
+  );
+  const [draggedDealId, setDraggedDealId] = useState<string | null>(null);
+  const [dragOverStage, setDragOverStage] = useState<PipelineStage | null>(null);
 
   const [selectedDealId, setSelectedDealId] = useState(state.deals[2]?.id ?? state.deals[0]?.id ?? '');
   const [quoteDiscount, setQuoteDiscount] = useState(0);
@@ -46,7 +64,30 @@ export const SalesCrmPage: React.FC = () => {
     machineModel: state.machines[0]?.modelName ?? 'Bodor F3015 Fiber Laser Cutter (3kW)',
     quotedPricePkr: state.machines[0]?.sellingPricePkr ?? 7450000,
     paymentPlan: 'Advance + Delivery' as CustomerDeal['paymentPlan'],
+    stage: 'New Call / Inquiry' as PipelineStage,
   });
+
+  const filteredDeals = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    const list = state.deals.filter((d) => {
+      if (stageFilter !== 'All' && d.stage !== stageFilter) return false;
+      if (!q) return true;
+      return (
+        d.companyName.toLowerCase().includes(q) ||
+        d.customerName.toLowerCase().includes(q) ||
+        d.city.toLowerCase().includes(q) ||
+        d.machineModel.toLowerCase().includes(q) ||
+        d.phone.toLowerCase().includes(q)
+      );
+    });
+
+    return [...list].sort((a, b) => {
+      if (sortBy === 'value-desc') return b.finalDealPricePkr - a.finalDealPricePkr;
+      if (sortBy === 'value-asc') return a.finalDealPricePkr - b.finalDealPricePkr;
+      if (sortBy === 'company-asc') return a.companyName.localeCompare(b.companyName);
+      return b.createdAt.localeCompare(a.createdAt);
+    });
+  }, [state.deals, searchQuery, stageFilter, sortBy]);
 
   const selectedDeal = state.deals.find((d) => d.id === selectedDealId) ?? state.deals[0];
   const matchedMachine = state.machines.find(
@@ -54,27 +95,98 @@ export const SalesCrmPage: React.FC = () => {
   );
   const finalQuotePrice = Math.max(0, (selectedDeal?.quotedPricePkr ?? 0) - quoteDiscount);
 
-  const handleAddLead = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!leadForm.customerName.trim() || !leadForm.companyName.trim()) return;
-    addDeal({
-      customerName: leadForm.customerName.trim(),
-      companyName: leadForm.companyName.trim(),
-      city: leadForm.city,
-      phone: leadForm.phone || '0300-0000000',
-      whatsapp: (leadForm.phone || '923000000000').replace(/[^0-9]/g, ''),
-      machineModel: leadForm.machineModel,
+  const openNewLeadModal = () => {
+    setEditingDealId(null);
+    setFormError(null);
+    setLeadForm({
+      customerName: '',
+      companyName: '',
+      city: 'Lahore',
+      phone: '',
+      machineModel: state.machines[0]?.modelName ?? 'Bodor F3015 Fiber Laser Cutter (3kW)',
+      quotedPricePkr: state.machines[0]?.sellingPricePkr ?? 7450000,
+      paymentPlan: 'Advance + Delivery',
       stage: 'New Call / Inquiry',
-      quotedPricePkr: Number(leadForm.quotedPricePkr),
-      finalDealPricePkr: Number(leadForm.quotedPricePkr),
-      warrantyMonths: 12,
-      deliveryDays: '7 Days',
-      paymentPlan: leadForm.paymentPlan,
-      installments: [],
-      createdAt: new Date().toISOString().split('T')[0],
-      salesRep: 'Usman Tariq',
     });
-    setLeadForm((prev) => ({ ...prev, customerName: '', companyName: '', phone: '' }));
+    setShowAddLead(true);
+  };
+
+  const openEditDealModal = (deal: CustomerDeal) => {
+    setEditingDealId(deal.id);
+    setFormError(null);
+    setLeadForm({
+      customerName: deal.customerName,
+      companyName: deal.companyName,
+      city: deal.city,
+      phone: deal.phone,
+      machineModel: deal.machineModel,
+      quotedPricePkr: deal.finalDealPricePkr,
+      paymentPlan: deal.paymentPlan,
+      stage: deal.stage,
+    });
+    setShowAddLead(true);
+  };
+
+  const handleSaveLead = (e: React.FormEvent) => {
+    e.preventDefault();
+    setFormError(null);
+    const cleanName = leadForm.customerName.trim();
+    const cleanCompany = leadForm.companyName.trim();
+    const cleanCity = leadForm.city.trim() || 'Lahore';
+    const cleanPhone = leadForm.phone.trim();
+    const phoneDigits = cleanPhone.replace(/[^0-9]/g, '');
+    const price = Number(leadForm.quotedPricePkr);
+
+    if (cleanName.length < 2) {
+      setFormError('Please enter a valid customer name (at least 2 characters).');
+      return;
+    }
+    if (cleanCompany.length < 2) {
+      setFormError('Please enter a valid factory / company name (at least 2 characters).');
+      return;
+    }
+    if (cleanPhone && phoneDigits.length < 7) {
+      setFormError('Please enter a valid phone / WhatsApp number (at least 7 digits).');
+      return;
+    }
+    if (!Number.isFinite(price) || price <= 0) {
+      setFormError('Quote price must be a positive PKR amount.');
+      return;
+    }
+
+    if (editingDealId) {
+      updateDeal(editingDealId, {
+        customerName: cleanName,
+        companyName: cleanCompany,
+        city: cleanCity,
+        phone: cleanPhone || '0300-0000000',
+        whatsapp: phoneDigits || '923000000000',
+        machineModel: leadForm.machineModel,
+        quotedPricePkr: price,
+        finalDealPricePkr: price,
+        paymentPlan: leadForm.paymentPlan,
+        stage: leadForm.stage,
+      });
+    } else {
+      addDeal({
+        customerName: cleanName,
+        companyName: cleanCompany,
+        city: cleanCity,
+        phone: cleanPhone || '0300-0000000',
+        whatsapp: phoneDigits || '923000000000',
+        machineModel: leadForm.machineModel,
+        stage: leadForm.stage,
+        quotedPricePkr: price,
+        finalDealPricePkr: price,
+        warrantyMonths: 12,
+        deliveryDays: '7 Days',
+        paymentPlan: leadForm.paymentPlan,
+        installments: [],
+        createdAt: new Date().toISOString().split('T')[0],
+        salesRep: 'Usman Tariq',
+      });
+    }
+    setEditingDealId(null);
     setShowAddLead(false);
   };
 
@@ -121,7 +233,7 @@ export const SalesCrmPage: React.FC = () => {
         description="Manage every buyer inquiry from initial call to finalized deal, generate branded WhatsApp & PDF Rate Sheets in 1 click, and track cash or monthly installment collections."
         actions={
           <button
-            onClick={() => setShowAddLead(true)}
+            onClick={openNewLeadModal}
             className="btn-gold inline-flex items-center gap-1.5 rounded-xl px-4 py-2.5 text-xs font-extrabold"
           >
             <Plus className="h-4 w-4" />
@@ -201,83 +313,270 @@ export const SalesCrmPage: React.FC = () => {
         )}
       </div>
 
-      {/* TAB 1: Pipeline */}
+      {/* TAB 1: Pipeline with Search, Filter, Sort, Drag-and-Drop & Edit/Delete CRUD */}
       {tab === 'pipeline' && (
-        <div className="grid gap-4 lg:grid-cols-4">
-          {PIPELINE_STAGES.map((stage, stageIdx) => {
-            const stageDeals = state.deals.filter((d) => d.stage === stage);
-            const stageValue = stageDeals.reduce((s, d) => s + d.finalDealPricePkr, 0);
-            return (
-              <div
-                key={stage}
-                className="light-pipeline-col flex flex-col rounded-2xl border border-white/10 bg-[#0b1020]/90 p-3.5"
+        <div className="space-y-4">
+          {/* Search, Stage Filter & Sort Controls */}
+          <div className="dubai-card flex flex-wrap items-center justify-between gap-3 rounded-2xl p-3.5">
+            <div className="relative min-w-[220px] flex-1">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <input
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search buyer, factory, city, phone, or machine..."
+                className="dubai-input w-full rounded-xl py-2 pl-9 pr-3 text-xs font-medium"
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                aria-label="Filter by Pipeline Stage"
+                value={stageFilter}
+                onChange={(e) => setStageFilter(e.target.value as 'All' | PipelineStage)}
+                className="dubai-input rounded-xl px-3 py-2 text-xs font-bold"
               >
-                <div className="mb-3 rounded-xl border border-white/10 bg-white/[0.04] p-3">
-                  <div className="flex items-center justify-between">
-                    <h3 className="text-[11px] font-extrabold uppercase tracking-wider text-amber-300">
-                      {stage}
-                    </h3>
-                    <span className="rounded-full bg-amber-400 px-2 py-0.5 text-[11px] font-extrabold text-slate-950">
-                      {stageDeals.length}
-                    </span>
-                  </div>
-                  <div className="mt-1 text-xs font-extrabold text-white tabular-nums">
-                    {formatLakhCrore(stageValue)}
-                  </div>
-                </div>
+                <option value="All">All Stages ({state.deals.length})</option>
+                {PIPELINE_STAGES.map((st) => (
+                  <option key={st} value={st}>
+                    {st}
+                  </option>
+                ))}
+              </select>
 
-                <div className="space-y-3">
-                  {stageDeals.map((deal) => (
-                    <div
-                      key={deal.id}
-                      className="dubai-card rounded-xl p-3.5 transition hover:border-amber-400/45"
-                    >
-                      <div className="font-display text-sm font-extrabold text-white">
-                        {deal.companyName}
-                      </div>
-                      <div className="text-xs text-slate-400">
-                        {deal.customerName} • {deal.city}
-                      </div>
-                      <div className="mt-2 rounded-lg bg-white/[0.05] p-2 text-xs font-bold text-slate-200 ring-1 ring-white/10">
-                        {deal.machineModel}
-                      </div>
-                      <div className="mt-2.5 flex items-center justify-between tabular-nums">
-                        <span className="text-sm font-extrabold text-amber-300">
-                          {formatLakhCrore(deal.finalDealPricePkr)}
-                        </span>
-                        <span className="rounded bg-white/10 px-1.5 py-0.5 text-[10px] font-semibold text-slate-300">
-                          {deal.paymentPlan}
-                        </span>
-                      </div>
+              <select
+                aria-label="Sort Deals"
+                value={sortBy}
+                onChange={(e) =>
+                  setSortBy(e.target.value as 'newest' | 'value-desc' | 'value-asc' | 'company-asc')
+                }
+                className="dubai-input rounded-xl px-3 py-2 text-xs font-bold"
+              >
+                <option value="newest">Sort: Newest First</option>
+                <option value="value-desc">Sort: Highest Value</option>
+                <option value="value-asc">Sort: Lowest Value</option>
+                <option value="company-asc">Sort: Company A–Z</option>
+              </select>
 
-                      <div className="mt-3 flex flex-wrap items-center justify-between gap-1.5 border-t border-white/10 pt-2.5">
-                        <button
-                          onClick={() => {
-                            setSelectedDealId(deal.id);
-                            setTab('ratesheet');
-                          }}
-                          className="text-xs font-bold text-sky-300 hover:underline"
-                        >
-                          Rate Sheet
-                        </button>
-                        {stageIdx < PIPELINE_STAGES.length - 1 && (
-                          <button
-                            onClick={() =>
-                              advanceDealStage(deal.id, PIPELINE_STAGES[stageIdx + 1])
-                            }
-                            className="btn-gold inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-extrabold"
-                          >
-                            Next
-                            <ArrowRight className="h-3 w-3" />
-                          </button>
-                        )}
+              {(searchQuery || stageFilter !== 'All') && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchQuery('');
+                    setStageFilter('All');
+                  }}
+                  className="rounded-xl border border-amber-400/35 bg-amber-400/10 px-3 py-2 text-xs font-bold text-amber-300 hover:bg-amber-400 hover:text-slate-950"
+                >
+                  Reset Filters
+                </button>
+              )}
+            </div>
+          </div>
+
+          {filteredDeals.length === 0 ? (
+            <div className="dubai-card flex flex-col items-center justify-center rounded-2xl p-10 text-center">
+              <Users className="h-10 w-10 text-amber-400/70" />
+              <h3 className="font-display mt-3 text-base font-extrabold text-white">
+                No Matching Customer Deals
+              </h3>
+              <p className="mt-1 text-xs text-slate-400">
+                Try adjusting your search keywords or stage filter, or create a new customer inquiry.
+              </p>
+              <div className="mt-4 flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchQuery('');
+                    setStageFilter('All');
+                  }}
+                  className="rounded-xl border border-white/15 bg-white/[0.06] px-4 py-2 text-xs font-bold text-white hover:bg-white/15"
+                >
+                  Clear Filters
+                </button>
+                <button
+                  type="button"
+                  onClick={openNewLeadModal}
+                  className="btn-gold rounded-xl px-4 py-2 text-xs font-extrabold"
+                >
+                  + New Customer Inquiry
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="grid gap-4 lg:grid-cols-4">
+              {PIPELINE_STAGES.map((stage, stageIdx) => {
+                const stageDeals = filteredDeals.filter((d) => d.stage === stage);
+                const stageValue = stageDeals.reduce((s, d) => s + d.finalDealPricePkr, 0);
+                const isDropTarget = dragOverStage === stage;
+
+                return (
+                  <div
+                    key={stage}
+                    onDragOver={(e) => {
+                      e.preventDefault();
+                      setDragOverStage(stage);
+                    }}
+                    onDragLeave={() => setDragOverStage((prev) => (prev === stage ? null : prev))}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      const droppedId = e.dataTransfer.getData('text/plain') || draggedDealId;
+                      if (droppedId) {
+                        const existing = state.deals.find((d) => d.id === droppedId);
+                        if (existing && existing.stage !== stage) {
+                          advanceDealStage(droppedId, stage);
+                        }
+                      }
+                      setDraggedDealId(null);
+                      setDragOverStage(null);
+                    }}
+                    className={`light-pipeline-col flex flex-col rounded-2xl border p-3.5 transition ${
+                      isDropTarget
+                        ? 'border-amber-400 bg-amber-400/10 ring-2 ring-amber-400/40'
+                        : 'border-white/10 bg-[#0b1020]/90'
+                    }`}
+                  >
+                    <div className="mb-3 rounded-xl border border-white/10 bg-white/[0.04] p-3">
+                      <div className="flex items-center justify-between">
+                        <h3 className="text-[11px] font-extrabold uppercase tracking-wider text-amber-300">
+                          {stage}
+                        </h3>
+                        <span className="rounded-full bg-amber-400 px-2 py-0.5 text-[11px] font-extrabold text-slate-950">
+                          {stageDeals.length}
+                        </span>
+                      </div>
+                      <div className="mt-1 text-xs font-extrabold text-white tabular-nums">
+                        {formatLakhCrore(stageValue)}
                       </div>
                     </div>
-                  ))}
-                </div>
-              </div>
-            );
-          })}
+
+                    <div className="flex-1 space-y-3">
+                      {stageDeals.length === 0 ? (
+                        <div className="rounded-xl border border-dashed border-white/15 px-3 py-6 text-center text-[11px] text-slate-500">
+                          No deals in this stage. Drag a card here to update.
+                        </div>
+                      ) : (
+                        stageDeals.map((deal) => (
+                          <div
+                            key={deal.id}
+                            draggable
+                            onDragStart={(e) => {
+                              setDraggedDealId(deal.id);
+                              e.dataTransfer.setData('text/plain', deal.id);
+                            }}
+                            onDragEnd={() => {
+                              setDraggedDealId(null);
+                              setDragOverStage(null);
+                            }}
+                            className="dubai-card cursor-grab rounded-xl p-3.5 transition hover:border-amber-400/45 active:cursor-grabbing"
+                          >
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="min-w-0">
+                                <div className="flex items-center gap-1.5">
+                                  <GripVertical className="h-3.5 w-3.5 shrink-0 text-slate-500" />
+                                  <div className="font-display truncate text-sm font-extrabold text-white">
+                                    {deal.companyName}
+                                  </div>
+                                </div>
+                                <div className="mt-0.5 text-xs text-slate-400">
+                                  {deal.customerName} • {deal.city}
+                                </div>
+                              </div>
+
+                              <div className="flex shrink-0 items-center gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() => openEditDealModal(deal)}
+                                  title="Edit Deal"
+                                  aria-label={`Edit ${deal.companyName}`}
+                                  className="rounded-lg p-1 text-slate-400 transition hover:bg-white/10 hover:text-amber-300"
+                                >
+                                  <Edit3 className="h-3.5 w-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setConfirmDeleteId((prev) =>
+                                      prev === deal.id ? null : deal.id
+                                    )
+                                  }
+                                  title="Delete Deal"
+                                  aria-label={`Delete ${deal.companyName}`}
+                                  className="rounded-lg p-1 text-slate-400 transition hover:bg-rose-500/15 hover:text-rose-400"
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                </button>
+                              </div>
+                            </div>
+
+                            {confirmDeleteId === deal.id && (
+                              <div className="mt-2 flex items-center justify-between gap-2 rounded-lg border border-rose-500/35 bg-rose-500/10 px-2.5 py-1.5 text-[11px]">
+                                <span className="font-bold text-rose-300">Delete this lead?</span>
+                                <div className="flex gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => setConfirmDeleteId(null)}
+                                    className="rounded px-2 py-0.5 font-bold text-slate-300 hover:bg-white/10"
+                                  >
+                                    Cancel
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      deleteDeal(deal.id);
+                                      setConfirmDeleteId(null);
+                                    }}
+                                    className="rounded bg-rose-500 px-2 py-0.5 font-extrabold text-white hover:bg-rose-400"
+                                  >
+                                    Delete
+                                  </button>
+                                </div>
+                              </div>
+                            )}
+
+                            <div className="mt-2 rounded-lg bg-white/[0.05] p-2 text-xs font-bold text-slate-200 ring-1 ring-white/10">
+                              {deal.machineModel}
+                            </div>
+                            <div className="mt-2.5 flex items-center justify-between tabular-nums">
+                              <span className="text-sm font-extrabold text-amber-300">
+                                {formatLakhCrore(deal.finalDealPricePkr)}
+                              </span>
+                              <span className="rounded bg-white/10 px-1.5 py-0.5 text-[10px] font-semibold text-slate-300">
+                                {deal.paymentPlan}
+                              </span>
+                            </div>
+
+                            <div className="mt-3 flex flex-wrap items-center justify-between gap-1.5 border-t border-white/10 pt-2.5">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setSelectedDealId(deal.id);
+                                  setTab('ratesheet');
+                                }}
+                                className="text-xs font-bold text-sky-300 hover:underline"
+                              >
+                                Rate Sheet
+                              </button>
+                              {stageIdx < PIPELINE_STAGES.length - 1 && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    advanceDealStage(deal.id, PIPELINE_STAGES[stageIdx + 1])
+                                  }
+                                  className="btn-gold inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-extrabold"
+                                >
+                                  Next
+                                  <ArrowRight className="h-3 w-3" />
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
 
@@ -694,22 +993,33 @@ export const SalesCrmPage: React.FC = () => {
         </div>
       )}
 
-      {/* Add Lead Modal */}
+      {/* Add / Edit Lead Modal */}
       {showAddLead && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs">
           <form
-            onSubmit={handleAddLead}
+            onSubmit={handleSaveLead}
+            noValidate
             className="w-full max-w-lg rounded-3xl border border-amber-400/25 bg-[#0d1425] p-6 text-white shadow-2xl"
           >
             <div className="mb-4 flex items-center justify-between">
-              <h3 className="font-display text-lg font-extrabold">Add New Customer Inquiry</h3>
+              <h3 className="font-display text-lg font-extrabold">
+                {editingDealId ? 'Edit Customer Deal' : 'Add New Customer Inquiry'}
+              </h3>
               <button type="button" onClick={() => setShowAddLead(false)}>
                 <X className="h-5 w-5 text-slate-400" />
               </button>
             </div>
+
+            {formError && (
+              <div className="mb-3 flex items-start gap-2 rounded-xl border border-rose-500/35 bg-rose-500/10 px-3 py-2 text-xs font-semibold text-rose-300">
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
+                <span>{formError}</span>
+              </div>
+            )}
+
             <div className="grid gap-3 sm:grid-cols-2">
               <div>
-                <label className="text-xs font-bold text-slate-300">Customer Name</label>
+                <label className="text-xs font-bold text-slate-300">Customer Name *</label>
                 <input
                   required
                   value={leadForm.customerName}
@@ -719,7 +1029,7 @@ export const SalesCrmPage: React.FC = () => {
                 />
               </div>
               <div>
-                <label className="text-xs font-bold text-slate-300">Factory / Shop Name</label>
+                <label className="text-xs font-bold text-slate-300">Factory / Shop Name *</label>
                 <input
                   required
                   value={leadForm.companyName}
@@ -767,9 +1077,10 @@ export const SalesCrmPage: React.FC = () => {
                 </select>
               </div>
               <div>
-                <label className="text-xs font-bold text-slate-300">Quote Price (PKR)</label>
+                <label className="text-xs font-bold text-slate-300">Quote Price (PKR) *</label>
                 <input
                   type="number"
+                  min={1}
                   value={leadForm.quotedPricePkr}
                   onChange={(e) =>
                     setLeadForm({ ...leadForm, quotedPricePkr: Number(e.target.value) })
@@ -794,6 +1105,22 @@ export const SalesCrmPage: React.FC = () => {
                   <option value="Monthly Installments">Monthly Installments</option>
                 </select>
               </div>
+              <div className="sm:col-span-2">
+                <label className="text-xs font-bold text-slate-300">Pipeline Stage</label>
+                <select
+                  value={leadForm.stage}
+                  onChange={(e) =>
+                    setLeadForm({ ...leadForm, stage: e.target.value as PipelineStage })
+                  }
+                  className="dubai-input mt-1 w-full rounded-xl px-3 py-2 text-sm"
+                >
+                  {PIPELINE_STAGES.map((st) => (
+                    <option key={st} value={st}>
+                      {st}
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
             <div className="mt-5 flex justify-end gap-2">
               <button
@@ -804,7 +1131,7 @@ export const SalesCrmPage: React.FC = () => {
                 Cancel
               </button>
               <button type="submit" className="btn-gold rounded-xl px-5 py-2 text-sm font-extrabold">
-                Add Lead
+                {editingDealId ? 'Save Changes' : 'Add Lead'}
               </button>
             </div>
           </form>

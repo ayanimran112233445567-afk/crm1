@@ -73,6 +73,25 @@ interface AppContextValue {
   adjustSparePartStock: (partId: string, delta: number) => void;
   addSparePart: (part: Omit<SparePart, 'id'>) => void;
   addDeal: (deal: Omit<CustomerDeal, 'id'>) => void;
+  updateDeal: (
+    dealId: string,
+    updates: Partial<
+      Pick<
+        CustomerDeal,
+        | 'customerName'
+        | 'companyName'
+        | 'city'
+        | 'phone'
+        | 'whatsapp'
+        | 'machineModel'
+        | 'quotedPricePkr'
+        | 'finalDealPricePkr'
+        | 'paymentPlan'
+        | 'stage'
+      >
+    >
+  ) => void;
+  deleteDeal: (dealId: string) => void;
   advanceDealStage: (dealId: string, nextStage: PipelineStage) => void;
   recordInstallmentPayment: (
     dealId: string,
@@ -414,14 +433,69 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setState((prev) => ({
       ...prev,
       deals: [{ ...deal, id: `deal-${Date.now()}` }, ...prev.deals],
+      auditLogs: appendAudit(
+        prev,
+        `Added buyer lead ${deal.companyName} (${deal.machineModel})`,
+        'sales'
+      ),
     }));
     notify(`Added buyer lead: ${deal.companyName}`);
   };
 
+  const updateDeal = (
+    dealId: string,
+    updates: Partial<
+      Pick<
+        CustomerDeal,
+        | 'customerName'
+        | 'companyName'
+        | 'city'
+        | 'phone'
+        | 'whatsapp'
+        | 'machineModel'
+        | 'quotedPricePkr'
+        | 'finalDealPricePkr'
+        | 'paymentPlan'
+        | 'stage'
+      >
+    >
+  ) => {
+    setState((prev) => ({
+      ...prev,
+      deals: prev.deals.map((d) => (d.id === dealId ? { ...d, ...updates } : d)),
+      auditLogs: appendAudit(
+        prev,
+        `Updated CRM deal ${updates.companyName ?? dealId}`,
+        'sales'
+      ),
+    }));
+    notify('Customer deal updated & saved!');
+  };
+
+  const deleteDeal = (dealId: string) => {
+    const target = state.deals.find((d) => d.id === dealId);
+    setState((prev) => ({
+      ...prev,
+      deals: prev.deals.filter((d) => d.id !== dealId),
+      auditLogs: appendAudit(
+        prev,
+        `Deleted CRM deal ${target?.companyName ?? dealId}`,
+        'sales'
+      ),
+    }));
+    notify(`Deleted lead: ${target?.companyName ?? 'Record removed'}`);
+  };
+
   const advanceDealStage = (dealId: string, nextStage: PipelineStage) => {
+    const target = state.deals.find((d) => d.id === dealId);
     setState((prev) => ({
       ...prev,
       deals: prev.deals.map((d) => (d.id === dealId ? { ...d, stage: nextStage } : d)),
+      auditLogs: appendAudit(
+        prev,
+        `Moved ${target?.companyName ?? 'deal'} to "${nextStage}"`,
+        'sales'
+      ),
     }));
     notify(`Deal moved to "${nextStage}"`);
   };
@@ -586,6 +660,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         adjustSparePartStock,
         addSparePart,
         addDeal,
+        updateDeal,
+        deleteDeal,
         advanceDealStage,
         recordInstallmentPayment,
         completeSetupSignOff,

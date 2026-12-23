@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -33,17 +33,62 @@ import { ROLE_PROFILES } from './data/roles';
 import { ModuleId } from './types';
 import { PrivacyLockBanner } from './components/PrivacyLockBanner';
 import { RoleLoginScreen } from './components/RoleLoginScreen';
+import { NotFoundPage } from './components/NotFoundPage';
 import { FirebaseConfigModal } from './components/FirebaseConfigModal';
 import { CompanySettingsModal } from './components/CompanySettingsModal';
 import { MarketTickerBar } from './components/MarketTickerBar';
-import { OwnerDashboardPage } from './pages/OwnerDashboardPage';
-import { OverviewGuidePage } from './pages/OverviewGuidePage';
-import { ForeignBuyingPage } from './pages/ForeignBuyingPage';
-import { ShippingCostPage } from './pages/ShippingCostPage';
-import { GodownPage } from './pages/GodownPage';
-import { SalesCrmPage } from './pages/SalesCrmPage';
-import { ServiceWarrantyPage } from './pages/ServiceWarrantyPage';
-import { DailyExpensesPage } from './pages/DailyExpensesPage';
+
+// Route-level code splitting for faster initial load and Lighthouse performance
+const OwnerDashboardPage = lazy(() =>
+  import('./pages/OwnerDashboardPage').then((m) => ({ default: m.OwnerDashboardPage }))
+);
+const OverviewGuidePage = lazy(() =>
+  import('./pages/OverviewGuidePage').then((m) => ({ default: m.OverviewGuidePage }))
+);
+const ForeignBuyingPage = lazy(() =>
+  import('./pages/ForeignBuyingPage').then((m) => ({ default: m.ForeignBuyingPage }))
+);
+const ShippingCostPage = lazy(() =>
+  import('./pages/ShippingCostPage').then((m) => ({ default: m.ShippingCostPage }))
+);
+const GodownPage = lazy(() =>
+  import('./pages/GodownPage').then((m) => ({ default: m.GodownPage }))
+);
+const SalesCrmPage = lazy(() =>
+  import('./pages/SalesCrmPage').then((m) => ({ default: m.SalesCrmPage }))
+);
+const ServiceWarrantyPage = lazy(() =>
+  import('./pages/ServiceWarrantyPage').then((m) => ({ default: m.ServiceWarrantyPage }))
+);
+const DailyExpensesPage = lazy(() =>
+  import('./pages/DailyExpensesPage').then((m) => ({ default: m.DailyExpensesPage }))
+);
+
+const MODULE_PATH_MAP: Record<ModuleId, string> = {
+  dashboard: '/dashboard',
+  overview: '/guide',
+  buying: '/buying',
+  shipping: '/shipping',
+  godown: '/godown',
+  sales: '/sales',
+  service: '/service',
+  expenses: '/expenses',
+};
+
+function resolvePathname(rawPath: string): { kind: 'home' | 'login' | 'module' | 'notfound'; module?: ModuleId } {
+  const clean = rawPath.replace(/\/+$/, '') || '/';
+  if (clean === '/') return { kind: 'home' };
+  if (clean === '/login') return { kind: 'login' };
+  if (clean === '/dashboard') return { kind: 'module', module: 'dashboard' };
+  if (clean === '/guide' || clean === '/overview') return { kind: 'module', module: 'overview' };
+  if (clean === '/buying') return { kind: 'module', module: 'buying' };
+  if (clean === '/shipping') return { kind: 'module', module: 'shipping' };
+  if (clean === '/godown' || clean === '/warehouse') return { kind: 'module', module: 'godown' };
+  if (clean === '/sales') return { kind: 'module', module: 'sales' };
+  if (clean === '/service') return { kind: 'module', module: 'service' };
+  if (clean === '/expenses') return { kind: 'module', module: 'expenses' };
+  return { kind: 'notfound' };
+}
 
 interface NavEntry {
   id: ModuleId;
@@ -144,13 +189,20 @@ const AppShell: React.FC = () => {
     signOutStaff,
     firebaseStatus,
     toastMessage,
+    notify,
     state,
     theme,
     toggleTheme,
   } = useApp();
 
   const profile = ROLE_PROFILES[currentRole];
-  const [activeModule, setActiveModule] = useState<ModuleId>('dashboard');
+  const homeModule = profile.allowedModules[0];
+
+  const [currentPath, setCurrentPath] = useState<string>(() => window.location.pathname || '/');
+  const [activeModule, setActiveModule] = useState<ModuleId>(() => {
+    const resolved = resolvePathname(window.location.pathname || '/');
+    return resolved.kind === 'module' && resolved.module ? resolved.module : homeModule;
+  });
   const [navHistory, setNavHistory] = useState<ModuleId[]>([]);
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -160,13 +212,91 @@ const AppShell: React.FC = () => {
   const [searchTerm, setSearchTerm] = useState('');
   const [notifOpen, setNotifOpen] = useState(false);
 
-  const homeModule = profile.allowedModules[0];
+  const resolvedRoute = resolvePathname(currentPath);
 
-  const navigateTo = (target: ModuleId) => {
-    if (target === activeModule) return;
-    setNavHistory((prev) => [...prev.slice(-14), activeModule]);
-    setActiveModule(target);
-  };
+  const pushPath = useCallback((path: string, replace = false) => {
+    if (window.location.pathname !== path) {
+      if (replace) {
+        window.history.replaceState({}, '', path);
+      } else {
+        window.history.pushState({}, '', path);
+      }
+    }
+    setCurrentPath(path);
+  }, []);
+
+  const navigateTo = useCallback(
+    (target: ModuleId) => {
+      if (!profile.allowedModules.includes(target)) {
+        notify(`Access restricted for ${profile.title} — redirected to authorized workspace.`);
+        setActiveModule(homeModule);
+        pushPath(MODULE_PATH_MAP[homeModule], true);
+        return;
+      }
+      if (target !== activeModule) {
+        setNavHistory((prev) => [...prev.slice(-14), activeModule]);
+        setActiveModule(target);
+      }
+      pushPath(MODULE_PATH_MAP[target]);
+    },
+    [activeModule, homeModule, notify, profile.allowedModules, profile.title, pushPath]
+  );
+
+  // Sync browser Back/Forward navigation
+  useEffect(() => {
+    const onPopState = () => {
+      const nextPath = window.location.pathname || '/';
+      setCurrentPath(nextPath);
+      const parsed = resolvePathname(nextPath);
+      if (parsed.kind === 'module' && parsed.module) {
+        setActiveModule(parsed.module);
+      } else if (parsed.kind === 'home') {
+        setActiveModule(homeModule);
+      }
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, [homeModule]);
+
+  // Route Guard: redirect unauthenticated users to /login & lower roles away from restricted routes
+  useEffect(() => {
+    if (resolvedRoute.kind === 'notfound') return;
+
+    if (!isAuthenticated) {
+      if (currentPath !== '/login') {
+        pushPath('/login', true);
+      }
+      return;
+    }
+
+    if (resolvedRoute.kind === 'login' || resolvedRoute.kind === 'home') {
+      setActiveModule(homeModule);
+      pushPath(MODULE_PATH_MAP[homeModule], true);
+      return;
+    }
+
+    if (resolvedRoute.kind === 'module' && resolvedRoute.module) {
+      if (!profile.allowedModules.includes(resolvedRoute.module)) {
+        setNavHistory([]);
+        setActiveModule(homeModule);
+        pushPath(MODULE_PATH_MAP[homeModule], true);
+        notify(`Access denied for ${profile.title} — redirected to authorized workspace.`);
+      } else if (activeModule !== resolvedRoute.module) {
+        setActiveModule(resolvedRoute.module);
+      }
+    }
+  }, [
+    isAuthenticated,
+    currentPath,
+    resolvedRoute.kind,
+    resolvedRoute.module,
+    profile.allowedModules,
+    profile.title,
+    homeModule,
+    activeModule,
+    pushPath,
+    notify,
+  ]);
 
   const canGoBack = navHistory.length > 0 || activeModule !== homeModule;
   const previousModuleId =
@@ -179,18 +309,13 @@ const AppShell: React.FC = () => {
       setNavHistory((h) => h.slice(0, -1));
       if (profile.allowedModules.includes(prev)) {
         setActiveModule(prev);
+        pushPath(MODULE_PATH_MAP[prev]);
         return;
       }
     }
     setActiveModule(homeModule);
+    pushPath(MODULE_PATH_MAP[homeModule]);
   };
-
-  useEffect(() => {
-    if (!profile.allowedModules.includes(activeModule)) {
-      setNavHistory([]);
-      setActiveModule(profile.allowedModules[0]);
-    }
-  }, [currentRole, profile.allowedModules, activeModule]);
 
   // Ctrl+K Global Command Search shortcut
   useEffect(() => {
@@ -350,6 +475,23 @@ const AppShell: React.FC = () => {
 
     return results;
   }, [searchTerm, state, profile.allowedModules]);
+
+  if (resolvedRoute.kind === 'notfound') {
+    return (
+      <NotFoundPage
+        pathname={currentPath}
+        onGoBack={() => window.history.back()}
+        onGoHome={() => {
+          if (isAuthenticated) {
+            setActiveModule(homeModule);
+            pushPath(MODULE_PATH_MAP[homeModule]);
+          } else {
+            pushPath('/login');
+          }
+        }}
+      />
+    );
+  }
 
   if (!isAuthenticated) {
     return <RoleLoginScreen />;
@@ -756,7 +898,15 @@ const AppShell: React.FC = () => {
         <main className="mx-auto w-full max-w-[1400px] flex-1 px-4 py-4 pb-24 sm:px-6 lg:px-7 lg:pb-10">
           <PrivacyLockBanner />
           <NavBackProvider value={{ canGoBack, backLabel, goBack }}>
-            {renderPage()}
+            <Suspense
+              fallback={
+                <div className="dubai-card flex min-h-[260px] items-center justify-center rounded-2xl p-8 text-xs font-bold text-amber-300">
+                  Loading workspace module...
+                </div>
+              }
+            >
+              {renderPage()}
+            </Suspense>
           </NavBackProvider>
         </main>
 
