@@ -69,6 +69,7 @@ export const DEMO_STAFF_CREDENTIALS: DemoStaffCredential[] = [
 ];
 
 const SESSION_KEY = 'pakmach_auth_session_v2';
+const LAST_EMAIL_KEY = 'pakmach_last_email_v1';
 const VALID_ROLES: UserRole[] = ['owner', 'importer', 'godown', 'sales', 'technician'];
 
 function isValidRole(value: unknown): value is UserRole {
@@ -108,9 +109,17 @@ async function resolveFirebaseUserRole(user: User): Promise<UserRole> {
   return matched?.role ?? 'sales';
 }
 
+export function loadLastUsedEmail(): string {
+  try {
+    return localStorage.getItem(LAST_EMAIL_KEY) ?? '';
+  } catch {
+    return '';
+  }
+}
+
 export function loadStoredSession(): AuthenticatedStaffSession | null {
   try {
-    const raw = sessionStorage.getItem(SESSION_KEY);
+    const raw = localStorage.getItem(SESSION_KEY) ?? sessionStorage.getItem(SESSION_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as AuthenticatedStaffSession;
     if (parsed && isValidRole(parsed.role) && parsed.email) {
@@ -122,12 +131,20 @@ export function loadStoredSession(): AuthenticatedStaffSession | null {
   return null;
 }
 
-export function persistSession(session: AuthenticatedStaffSession | null) {
+export function persistSession(session: AuthenticatedStaffSession | null, rememberMe = true) {
   try {
     if (!session) {
+      localStorage.removeItem(SESSION_KEY);
       sessionStorage.removeItem(SESSION_KEY);
     } else {
-      sessionStorage.setItem(SESSION_KEY, JSON.stringify(session));
+      localStorage.setItem(LAST_EMAIL_KEY, session.email);
+      if (rememberMe) {
+        localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+        sessionStorage.removeItem(SESSION_KEY);
+      } else {
+        sessionStorage.setItem(SESSION_KEY, JSON.stringify(session));
+        localStorage.removeItem(SESSION_KEY);
+      }
     }
   } catch {
     // ignore storage errors
@@ -136,7 +153,8 @@ export function persistSession(session: AuthenticatedStaffSession | null) {
 
 export async function signInStaffWithEmail(
   email: string,
-  password: string
+  password: string,
+  rememberMe = true
 ): Promise<AuthenticatedStaffSession> {
   const cleanEmail = email.trim().toLowerCase();
   const cleanPassword = password.trim();
@@ -157,7 +175,7 @@ export async function signInStaffWithEmail(
         role,
         authMode: 'firebase',
       };
-      persistSession(session);
+      persistSession(session, rememberMe);
       return session;
     } catch (err: unknown) {
       const code = (err as { code?: string })?.code ?? '';
@@ -186,7 +204,7 @@ export async function signInStaffWithEmail(
     role: match.role,
     authMode: 'demo-verified',
   };
-  persistSession(session);
+  persistSession(session, rememberMe);
   return session;
 }
 

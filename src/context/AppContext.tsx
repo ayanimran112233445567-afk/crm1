@@ -49,7 +49,7 @@ interface AppContextValue {
   session: AuthenticatedStaffSession | null;
   isAuthenticated: boolean;
   currentRole: UserRole;
-  signInStaff: (email: string, password: string) => Promise<void>;
+  signInStaff: (email: string, password: string, rememberMe?: boolean) => Promise<void>;
   signOutStaff: () => Promise<void>;
   firebaseStatus: 'demo' | 'connected' | 'syncing';
   toastMessage: string | null;
@@ -618,8 +618,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     notify('Expense removed from daily ledger.');
   };
 
-  const signInStaff = async (email: string, password: string) => {
-    const newSession = await signInStaffWithEmail(email, password);
+  const signInStaff = async (email: string, password: string, rememberMe = true) => {
+    const newSession = await signInStaffWithEmail(email, password, rememberMe);
     setSession(newSession);
     notify(`Signed in as ${ROLE_PROFILES[newSession.role].title} (${newSession.displayName})`);
   };

@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
 import {
   AlertCircle,
+  ArrowRight,
   Building2,
-  ChevronDown,
-  ChevronUp,
   Cloud,
+  Crown,
+  Database,
   Eye,
   EyeOff,
   KeyRound,
@@ -12,24 +13,36 @@ import {
   Mail,
   Moon,
   ShieldCheck,
+  Ship,
   Sun,
-  ArrowRight,
-  Database,
+  TrendingUp,
+  Warehouse,
+  Wrench,
+  Zap,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { isFirebaseConfigured } from '../lib/firebase';
-import { DEMO_STAFF_CREDENTIALS } from '../lib/staffAuth';
+import { DEMO_STAFF_CREDENTIALS, loadLastUsedEmail } from '../lib/staffAuth';
+import { UserRole } from '../types';
+
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+const ROLE_ICON_MAP: Record<UserRole, React.ReactNode> = {
+  owner: <Crown className="h-4 w-4" />,
+  importer: <Ship className="h-4 w-4" />,
+  godown: <Warehouse className="h-4 w-4" />,
+  sales: <TrendingUp className="h-4 w-4" />,
+  technician: <Wrench className="h-4 w-4" />,
+};
 
 export const RoleLoginScreen: React.FC = () => {
   const { state, signInStaff, firebaseStatus, theme, toggleTheme } = useApp();
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState<string>(() => loadLastUsedEmail());
   const [password, setPassword] = useState('');
+  const [rememberMe, setRememberMe] = useState(true);
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [showDemoDrawer, setShowDemoDrawer] = useState(false);
-
-  const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -48,7 +61,7 @@ export const RoleLoginScreen: React.FC = () => {
 
     setLoading(true);
     try {
-      await signInStaff(trimmedEmail, trimmedPassword);
+      await signInStaff(trimmedEmail, trimmedPassword, rememberMe);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Sign-in failed. Please check credentials.');
     } finally {
@@ -56,10 +69,18 @@ export const RoleLoginScreen: React.FC = () => {
     }
   };
 
-  const handleFillDemo = (demoEmail: string, demoPassword: string) => {
+  const handleOneClickSignIn = async (demoEmail: string, demoPassword: string) => {
+    setError(null);
     setEmail(demoEmail);
     setPassword(demoPassword);
-    setError(null);
+    setLoading(true);
+    try {
+      await signInStaff(demoEmail, demoPassword, rememberMe);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Sign-in failed.');
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -110,7 +131,7 @@ export const RoleLoginScreen: React.FC = () => {
       </div>
 
       {/* Main Auth Card */}
-      <div className="mx-auto my-8 grid w-full max-w-5xl items-stretch gap-6 lg:grid-cols-12">
+      <div className="mx-auto my-6 grid w-full max-w-5xl items-stretch gap-6 lg:grid-cols-12">
         {/* Left Institutional Security Overview */}
         <div className="dubai-card-gold flex flex-col justify-between rounded-3xl p-6 sm:p-8 lg:col-span-5">
           <div>
@@ -122,8 +143,9 @@ export const RoleLoginScreen: React.FC = () => {
               {state.company.name}
             </h1>
             <p className="mt-2 text-xs leading-relaxed text-slate-300 sm:text-sm">
-              Sign in with your assigned corporate email and password. Access to foreign buying
-              prices, port landed costs, and monthly net profit is strictly enforced by role.
+              Sign in with your assigned corporate email and password — or tap a saved staff profile
+              below for instant 1-click access. Your session stays saved on this device until you
+              Sign Out.
             </p>
 
             <div className="mt-6 space-y-3">
@@ -133,8 +155,8 @@ export const RoleLoginScreen: React.FC = () => {
                   Firebase Auth + Custom Claims
                 </div>
                 <p className="mt-1 text-xs text-slate-300">
-                  5 isolated roles (Boss/Owner, Importer, Warehouse, Sales, Technician) with zero
-                  client-side role switching.
+                  5 isolated roles (Boss/Owner, Importer, Warehouse, Sales, Technician) with strict
+                  route guards and zero in-app role switching.
                 </p>
               </div>
               <div className="rounded-2xl bg-white/[0.04] p-3.5 ring-1 ring-white/10">
@@ -155,20 +177,75 @@ export const RoleLoginScreen: React.FC = () => {
           </div>
         </div>
 
-        {/* Right Email & Password Login Wall */}
+        {/* Right Email & Password + 1-Click Saved Login Wall */}
         <div className="dubai-card flex flex-col justify-center rounded-3xl p-6 sm:p-8 lg:col-span-7">
-          <div className="mb-6">
-            <h2 className="font-display text-xl font-extrabold text-white sm:text-2xl">
-              Staff Sign In
+          {/* 1-Click Saved Accounts Strip (Always visible in Pre-Firebase Mode for effortless 1-click entry) */}
+          {!isFirebaseConfigured && (
+            <div className="mb-6 rounded-2xl border border-amber-400/30 bg-amber-400/[0.06] p-4">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-amber-400">
+                  <Zap className="h-4 w-4" />
+                  1-Click Saved Login (Instant Open)
+                </div>
+                <span className="text-[11px] font-semibold text-slate-400">
+                  Tap any role to open immediately
+                </span>
+              </div>
+
+              <div className="grid gap-2 sm:grid-cols-2">
+                {DEMO_STAFF_CREDENTIALS.map((cred) => (
+                  <button
+                    key={cred.role}
+                    type="button"
+                    disabled={loading}
+                    onClick={() => handleOneClickSignIn(cred.email, cred.password)}
+                    className={`group flex items-center justify-between gap-2 rounded-xl border px-3 py-2.5 text-left transition disabled:opacity-60 ${
+                      cred.role === 'owner'
+                        ? 'border-amber-400/60 bg-amber-400/15 hover:bg-amber-400 hover:text-slate-950 sm:col-span-2'
+                        : 'border-white/10 bg-white/[0.04] hover:border-amber-400/50 hover:bg-amber-400/10'
+                    }`}
+                  >
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <span
+                        className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
+                          cred.role === 'owner'
+                            ? 'bg-amber-400 text-slate-950'
+                            : 'bg-white/[0.06] text-amber-400'
+                        }`}
+                      >
+                        {ROLE_ICON_MAP[cred.role]}
+                      </span>
+                      <div className="min-w-0">
+                        <div className="truncate text-xs font-extrabold text-white group-hover:text-inherit">
+                          {cred.title}
+                        </div>
+                        <div className="truncate text-[10px] text-slate-400 group-hover:text-inherit/80">
+                          {cred.userName} • {cred.email}
+                        </div>
+                      </div>
+                    </div>
+                    <span className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-amber-400/20 px-2 py-1 text-[10px] font-extrabold text-amber-300 group-hover:bg-slate-950/15 group-hover:text-inherit">
+                      Open
+                      <ArrowRight className="h-3 w-3" />
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <div className="mb-4">
+            <h2 className="font-display text-lg font-extrabold text-white">
+              Or Sign In With Email &amp; Password
             </h2>
-            <p className="mt-1 text-xs text-slate-400 sm:text-sm">
-              Enter your staff credentials to unlock your authorized workspace.
+            <p className="mt-0.5 text-xs text-slate-400">
+              Your login stays saved on this device when &ldquo;Keep me signed in&rdquo; is checked.
             </p>
           </div>
 
-          <form onSubmit={handleSubmit} noValidate className="space-y-4">
+          <form onSubmit={handleSubmit} noValidate className="space-y-3.5">
             <div>
-              <label className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-400">
+              <label className="mb-1 block text-xs font-bold uppercase tracking-wider text-slate-400">
                 Staff Email Address
               </label>
               <div className="relative">
@@ -180,13 +257,13 @@ export const RoleLoginScreen: React.FC = () => {
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="name@alrehmanmachinery.pk"
-                  className="dubai-input w-full rounded-xl py-3 pl-10 pr-4 text-sm font-medium"
+                  className="dubai-input w-full rounded-xl py-2.5 pl-10 pr-4 text-sm font-medium"
                 />
               </div>
             </div>
 
             <div>
-              <label className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-400">
+              <label className="mb-1 block text-xs font-bold uppercase tracking-wider text-slate-400">
                 Password
               </label>
               <div className="relative">
@@ -198,7 +275,7 @@ export const RoleLoginScreen: React.FC = () => {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="Enter your password"
-                  className="dubai-input w-full rounded-xl py-3 pl-10 pr-11 text-sm font-medium"
+                  className="dubai-input w-full rounded-xl py-2.5 pl-10 pr-11 text-sm font-medium"
                 />
                 <button
                   type="button"
@@ -211,6 +288,16 @@ export const RoleLoginScreen: React.FC = () => {
               </div>
             </div>
 
+            <label className="flex cursor-pointer items-center gap-2 text-xs font-semibold text-slate-300">
+              <input
+                type="checkbox"
+                checked={rememberMe}
+                onChange={(e) => setRememberMe(e.target.checked)}
+                className="h-4 w-4 rounded border-white/20 accent-amber-400"
+              />
+              <span>Keep me signed in on this device (auto-open next time)</span>
+            </label>
+
             {error && (
               <div className="flex items-start gap-2 rounded-xl border border-rose-500/35 bg-rose-500/10 px-3.5 py-2.5 text-xs font-semibold text-rose-300">
                 <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
@@ -221,59 +308,12 @@ export const RoleLoginScreen: React.FC = () => {
             <button
               type="submit"
               disabled={loading}
-              className="btn-gold flex w-full items-center justify-center gap-2 rounded-xl py-3 text-sm font-extrabold transition disabled:opacity-60"
+              className="btn-gold flex w-full items-center justify-center gap-2 rounded-xl py-2.5 text-sm font-extrabold transition disabled:opacity-60"
             >
-              <span>{loading ? 'Verifying Credentials...' : 'Sign In to Workspace'}</span>
+              <span>{loading ? 'Signing In...' : 'Sign In to Workspace'}</span>
               <ArrowRight className="h-4 w-4" />
             </button>
           </form>
-
-          {/* Collapsible Evaluation Credentials Drawer — Hidden automatically when live Firebase Auth is configured */}
-          {!isFirebaseConfigured && (
-            <div className="mt-6 border-t border-white/10 pt-4">
-              <button
-                type="button"
-                onClick={() => setShowDemoDrawer((v) => !v)}
-                className="flex w-full items-center justify-between rounded-xl bg-white/[0.04] px-3.5 py-2.5 text-xs font-bold text-slate-300 ring-1 ring-white/10 transition hover:border-amber-400/40 hover:text-amber-300"
-              >
-                <span>Evaluation / Demo Credentials (5 Staff Roles)</span>
-                {showDemoDrawer ? (
-                  <ChevronUp className="h-4 w-4 text-amber-400" />
-                ) : (
-                  <ChevronDown className="h-4 w-4 text-amber-400" />
-                )}
-              </button>
-
-              {showDemoDrawer && (
-                <div className="mt-2.5 space-y-1.5 rounded-2xl bg-white/[0.03] p-3 ring-1 ring-white/10">
-                  <p className="mb-2 text-[11px] text-slate-400">
-                    Visible only in Pre-Firebase Evaluation Mode. Click any role to populate the
-                    login form, then press <strong>Sign In to Workspace</strong>:
-                  </p>
-                  {DEMO_STAFF_CREDENTIALS.map((cred) => (
-                    <div
-                      key={cred.role}
-                      className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white/[0.04] px-3 py-2 text-xs ring-1 ring-white/5"
-                    >
-                      <div className="min-w-0">
-                        <div className="font-extrabold text-white">{cred.title}</div>
-                        <div className="font-mono-code truncate text-[11px] text-slate-400">
-                          {cred.email} • {cred.password}
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => handleFillDemo(cred.email, cred.password)}
-                        className="rounded-lg bg-amber-400/15 px-2.5 py-1 text-[11px] font-extrabold text-amber-300 ring-1 ring-amber-400/35 hover:bg-amber-400 hover:text-slate-950"
-                      >
-                        Use Account
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
         </div>
       </div>
 
